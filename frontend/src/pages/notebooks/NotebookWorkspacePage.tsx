@@ -1,30 +1,20 @@
-import React, { useEffect, useState, useRef, useMemo } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import {
   ArrowLeft,
   BookOpen,
   FileText,
-  Upload,
-  Plus,
   MessageSquare,
   Sparkles,
   Send,
   Square,
-  Trash2,
   AlertCircle,
-  CheckCircle2,
-  Clock,
-  RefreshCw,
-  GraduationCap,
-  Layers,
-  FileQuestion,
   BookMarked,
-  HelpCircle,
   Loader2,
   X,
-  ExternalLink,
   Pencil,
   Check,
+  Copy,
 } from "lucide-react";
 
 import {
@@ -33,7 +23,6 @@ import {
   deleteSource,
   listNotebookSources,
   createNotebookConversation,
-  listNotebookConversations,
   deleteConversation,
   updateNotebook,
   getConversationMessages,
@@ -51,6 +40,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { cn } from "@/lib/utils";
 import { StudyStudioPanel } from "./StudyStudioPanel";
 import {
   SourcesRail,
@@ -69,11 +59,18 @@ export function NotebookWorkspacePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Responsive Mobile Tab State: 'sources' | 'chat' | 'studio'
+  // Responsive Mobile Tab & Desktop Panel Collapse State
   const [activeTab, setActiveTab] = useState<"sources" | "chat" | "studio">("chat");
+  const [sourcesCollapsed, setSourcesCollapsed] = useState(false);
+  const [studioCollapsed, setStudioCollapsed] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth >= 1024 : true,
+  );
 
-  // Sources State
+  // Sources & Source Selection State
   const [sources, setSources] = useState<SourceResponse[]>([]);
+  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
+  const hasInitializedSelectionRef = useRef(false);
   const [sourceToView, setSourceToView] = useState<SourceResponse | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -96,8 +93,16 @@ export function NotebookWorkspacePage() {
   const [streamingText, setStreamingText] = useState("");
   const [streamingCitations, setStreamingCitations] = useState<CitationItem[]>([]);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+
+  // Track viewport breakpoint for desktop collapse vs mobile tabs
+  useEffect(() => {
+    const handleResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
 
   // Citation Detail Modal State
   const [selectedCitation, setSelectedCitation] = useState<CitationItem | null>(null);
@@ -173,6 +178,10 @@ export function NotebookWorkspacePage() {
       const data = await getNotebookDetail(notebookId);
       setNotebook(data);
       setSources(data.sources);
+      if (!hasInitializedSelectionRef.current) {
+        setSelectedSourceIds(data.sources.map((s) => s.id));
+        hasInitializedSelectionRef.current = true;
+      }
       setConversations(data.conversations);
 
       // Select active conversation if none selected or if conversationParam is present in data.conversations
@@ -182,9 +191,9 @@ export function NotebookWorkspacePage() {
         setActiveConversationId(data.conversations[0].id);
         setSearchParams({ conversation: data.conversations[0].id }, { replace: true });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (!isPolling) {
-        setError(err?.message || "Failed to load notebook workspace.");
+        setError(err instanceof Error ? err.message : "Failed to load notebook workspace.");
       }
     } finally {
       if (!isPolling) setLoading(false);
@@ -192,7 +201,9 @@ export function NotebookWorkspacePage() {
   };
 
   useEffect(() => {
+    hasInitializedSelectionRef.current = false;
     loadNotebookData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notebookId]);
 
   // Synchronize active conversation with browser back/forward and URL changes
@@ -280,9 +291,10 @@ export function NotebookWorkspacePage() {
         setUploadProgress(pct);
       });
       setSources((prev) => [newSource, ...prev]);
+      setSelectedSourceIds((prev) => [newSource.id, ...prev]);
       setUploadProgress(null);
-    } catch (err: any) {
-      setUploadError(err?.message || "Failed to upload document source.");
+    } catch (err: unknown) {
+      setUploadError(err instanceof Error ? err.message : "Failed to upload document source.");
       setUploadProgress(null);
     }
   };
@@ -294,12 +306,23 @@ export function NotebookWorkspacePage() {
     try {
       await deleteSource(sourceToDelete.id);
       setSources((prev) => prev.filter((s) => s.id !== sourceToDelete.id));
+      setSelectedSourceIds((prev) => prev.filter((id) => id !== sourceToDelete.id));
       setSourceToDelete(null);
-    } catch (err: any) {
-      setUploadError(err?.message || "Failed to delete source.");
+    } catch (err: unknown) {
+      setUploadError(err instanceof Error ? err.message : "Failed to delete source.");
     } finally {
       setDeletingSource(false);
     }
+  };
+
+  const handleToggleSelectSource = (sourceId: string) => {
+    setSelectedSourceIds((prev) =>
+      prev.includes(sourceId) ? prev.filter((id) => id !== sourceId) : [...prev, sourceId],
+    );
+  };
+
+  const handleSelectAllSources = (selectAll: boolean) => {
+    setSelectedSourceIds(selectAll ? sources.map((s) => s.id) : []);
   };
 
   // Handle Select Conversation
@@ -323,8 +346,8 @@ export function NotebookWorkspacePage() {
       setSearchParams({ conversation: newChat.id }, { replace: true });
       setMessages([]);
       setActiveTab("chat"); // Switch to chat tab on mobile
-    } catch (err: any) {
-      setChatError(err?.message || "Failed to create new chat.");
+    } catch (err: unknown) {
+      setChatError(err instanceof Error ? err.message : "Failed to create new chat.");
     } finally {
       setCreatingChat(false);
     }
@@ -348,8 +371,8 @@ export function NotebookWorkspacePage() {
         }
       }
       setChatToDelete(null);
-    } catch (err: any) {
-      setChatError(err?.message || "Failed to delete conversation.");
+    } catch (err: unknown) {
+      setChatError(err instanceof Error ? err.message : "Failed to delete conversation.");
     } finally {
       setDeletingChat(false);
     }
@@ -378,7 +401,7 @@ export function NotebookWorkspacePage() {
           },
           { replace: true }
         );
-      } catch (err: any) {
+      } catch {
         setChatError("Failed to initiate chat conversation.");
         return;
       }
@@ -443,9 +466,9 @@ export function NotebookWorkspacePage() {
         };
         setMessages((prev) => [...prev, assistantMsg]);
       }
-    } catch (err: any) {
-      if (err.name !== "AbortError") {
-        setChatError(err?.message || "Chat request failed.");
+    } catch (err: unknown) {
+      if (!(err instanceof Error && err.name === "AbortError")) {
+        setChatError(err instanceof Error ? err.message : "Chat request failed.");
         setInputPrompt((prev) => prev || prompt);
       }
     } finally {
@@ -467,6 +490,7 @@ export function NotebookWorkspacePage() {
   const handleCitationClick = (citation: CitationItem) => {
     setSelectedCitation(citation);
     setHighlightedSourceId(citation.source_id);
+    setSourcesCollapsed(false);
     setActiveTab("sources"); // Switch tab on mobile so source is visible
 
     // Clear highlight after 4 seconds
@@ -478,19 +502,17 @@ export function NotebookWorkspacePage() {
   // Highlight source clicked from Study Studio
   const handleStudioSourceClick = (sourceId: string) => {
     setHighlightedSourceId(sourceId);
+    setSourcesCollapsed(false);
     setActiveTab("sources");
     setTimeout(() => {
       setHighlightedSourceId(null);
     }, 4000);
   };
 
-  // Format file size
-  const formatBytes = (bytes: number | null) => {
-    if (!bytes || bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+  const handleCopyAssistantMessage = (msg: MessageResponse) => {
+    navigator.clipboard.writeText(msg.content);
+    setCopiedMsgId(msg.id);
+    setTimeout(() => setCopiedMsgId(null), 1800);
   };
 
   if (loading) {
@@ -529,8 +551,8 @@ export function NotebookWorkspacePage() {
   return (
     <div className="flex flex-col h-full min-h-0 overflow-hidden bg-background">
       {/* ─── Top Workspace Bar ────────────────────────────────────────────── */}
-      <header className="h-14 border-b border-border/70 px-4 flex items-center justify-between shrink-0 glass-panel z-10">
-        <div className="flex items-center gap-3 overflow-hidden">
+      <header className="h-14 border-b border-border/70 px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0 glass-panel z-10">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
           <Link
             to="/"
             className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
@@ -604,11 +626,11 @@ export function NotebookWorkspacePage() {
         </div>
 
         {/* Mobile Tab Selector (Visible on < lg screens) */}
-        <div className="flex lg:hidden items-center bg-muted/60 p-0.5 rounded-xl border border-border/60">
+        <div className="flex lg:hidden items-center bg-muted/60 p-0.5 rounded-xl border border-border/60 shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("sources")}
-            className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all ${
+            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap ${
               activeTab === "sources"
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
@@ -619,7 +641,7 @@ export function NotebookWorkspacePage() {
           <button
             type="button"
             onClick={() => setActiveTab("chat")}
-            className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all ${
+            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap ${
               activeTab === "chat"
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
@@ -630,7 +652,7 @@ export function NotebookWorkspacePage() {
           <button
             type="button"
             onClick={() => setActiveTab("studio")}
-            className={`px-2.5 py-1 text-[11px] font-semibold rounded-lg transition-all ${
+            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap ${
               activeTab === "studio"
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
@@ -656,10 +678,15 @@ export function NotebookWorkspacePage() {
 
       {/* ─── 3-Column Workspace Grid ──────────────────────────────────────── */}
       <div className="flex-1 flex min-h-0 overflow-hidden">
-        {/* ─── LEFT PANEL: Sources Rail (320px) ────────────────── */}
+        {/* ─── LEFT PANEL: Collapsible Sources Rail ───────────────────────── */}
         <SourcesRail
           sources={sources}
           highlightedSourceId={highlightedSourceId}
+          selectedSourceIds={selectedSourceIds}
+          onToggleSelectSource={handleToggleSelectSource}
+          onSelectAllSources={handleSelectAllSources}
+          isCollapsed={isDesktop && sourcesCollapsed}
+          onToggleCollapse={() => setSourcesCollapsed((prev) => !prev)}
           uploadProgress={uploadProgress}
           uploadError={uploadError}
           onDismissUploadError={() => setUploadError(null)}
@@ -677,12 +704,13 @@ export function NotebookWorkspacePage() {
 
         {/* ─── CENTER PANEL: Grounded AI Chat (Flex-1) ────────────────────── */}
         <main
-          className={`flex-1 flex flex-col h-full min-h-0 min-w-0 bg-background overflow-hidden relative ${
-            activeTab !== "chat" ? "hidden lg:flex" : "flex"
-          }`}
+          className={cn(
+            "flex-1 flex flex-col h-full min-h-0 min-w-0 bg-background overflow-hidden relative",
+            activeTab !== "chat" ? "hidden lg:flex" : "flex",
+          )}
         >
           {/* Active Chat Header */}
-          <div className="h-12 border-b border-border/60 px-4 flex items-center justify-between shrink-0 glass-panel-subtle">
+          <div className="h-12 border-b border-border/60 px-4 flex items-center justify-between gap-2 shrink-0 glass-panel-subtle">
             <div className="flex items-center gap-2 truncate">
               <Sparkles className="w-4 h-4 text-primary shrink-0" />
               <span className="text-xs font-bold text-foreground truncate">
@@ -694,7 +722,7 @@ export function NotebookWorkspacePage() {
             </div>
 
             {sources.length === 0 && (
-              <Badge variant="outline" className="text-[10px] border-amber-500/30 text-amber-500">
+              <Badge variant="outline" className="text-[10px] border-amber-500/30 text-amber-500 shrink-0">
                 No sources attached
               </Badge>
             )}
@@ -739,7 +767,7 @@ export function NotebookWorkspacePage() {
                       onClick={() => {
                         setInputPrompt(suggestion);
                       }}
-                      className="p-2.5 rounded-xl border border-border/80 bg-card/60 text-xs text-foreground hover:bg-card hover:border-primary/40 transition-colors text-left"
+                      className="p-2.5 rounded-xl border border-border/80 bg-card/60 text-xs text-foreground hover:bg-card hover:border-primary/40 transition-colors text-left cursor-pointer"
                     >
                       &ldquo;{suggestion}&rdquo;
                     </button>
@@ -751,12 +779,15 @@ export function NotebookWorkspacePage() {
             {/* Rendered Messages */}
             {messages.map((msg) => {
               const isUser = msg.role === "user";
+              const msgCopied = copiedMsgId === msg.id;
               return (
                 <div
                   key={msg.id}
-                  className={`flex gap-3 max-w-3xl ${
-                    isUser ? "ml-auto flex-row-reverse" : "mr-auto"
-                  }`}
+                  className={cn(
+                    "flex gap-3 mx-auto w-full",
+                    sourcesCollapsed && studioCollapsed ? "max-w-4xl" : "max-w-3xl",
+                    isUser ? "justify-end flex-row-reverse" : "justify-start",
+                  )}
                 >
                   {/* Avatar */}
                   <div
@@ -771,21 +802,23 @@ export function NotebookWorkspacePage() {
 
                   {/* Message Bubble */}
                   <div
-                    className={`space-y-2 rounded-2xl p-4 text-xs leading-relaxed max-w-[85vw] sm:max-w-xl ${
+                    className={cn(
+                      "space-y-2 rounded-2xl p-4 text-xs leading-relaxed max-w-[85vw]",
+                      sourcesCollapsed && studioCollapsed ? "sm:max-w-2xl" : "sm:max-w-xl",
                       isUser
                         ? "bg-primary text-primary-foreground font-medium rounded-tr-sm shadow-xs"
-                        : "glass-card text-foreground rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.18)]"
-                    }`}
+                        : "glass-card text-foreground rounded-tl-sm shadow-[0_4px_20px_rgba(0,0,0,0.18)]",
+                    )}
                   >
                     {isUser ? (
                       <p className="whitespace-pre-wrap">{msg.content}</p>
                     ) : (
                       <>
-                        <div className="flex items-center gap-1.5 pb-1.5 border-b border-border/30 text-[10px]">
+                        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/30 text-[10px]">
                           {msg.citations && msg.citations.length > 0 ? (
                             <span className="inline-flex items-center gap-1 text-primary font-semibold">
                               <BookMarked className="w-3 h-3 text-primary" />
-                              Document-Grounded ({msg.citations.length} {msg.citations.length === 1 ? 'citation' : 'citations'})
+                              Document-Grounded ({msg.citations.length} {msg.citations.length === 1 ? "citation" : "citations"})
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -793,6 +826,23 @@ export function NotebookWorkspacePage() {
                               General Academic AI
                             </span>
                           )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleCopyAssistantMessage(msg)}
+                            aria-label="Copy AI response"
+                            title="Copy response"
+                            className="inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                          >
+                            {msgCopied ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-500" />
+                                <span className="text-emerald-500">Copied</span>
+                              </>
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                          </button>
                         </div>
                         <MarkdownContent content={msg.content} />
                       </>
@@ -896,7 +946,13 @@ export function NotebookWorkspacePage() {
 
           {/* Floating Glass Composer Box */}
           <div className="p-3 md:p-4 border-t border-border/60 bg-transparent shrink-0">
-            <form onSubmit={handleSendMessage} className="max-w-3xl mx-auto relative flex items-center">
+            <form
+              onSubmit={handleSendMessage}
+              className={cn(
+                "mx-auto relative flex items-center",
+                sourcesCollapsed && studioCollapsed ? "max-w-4xl" : "max-w-3xl",
+              )}
+            >
               <input
                 type="text"
                 placeholder={
@@ -939,17 +995,22 @@ export function NotebookWorkspacePage() {
           </div>
         </main>
 
-        {/* ─── RIGHT PANEL: Functional Study Studio ─────────────── */}
+        {/* ─── RIGHT PANEL: Collapsible Study Studio ──────────────────────── */}
         <aside
-          className={`w-full lg:w-80 xl:w-96 shrink-0 border-l border-border/80 flex flex-col h-full min-h-0 overflow-hidden ${
-            activeTab !== "studio" ? "hidden lg:flex" : "flex"
-          }`}
+          className={cn(
+            "shrink-0 border-l border-border/80 flex flex-col h-full min-h-0 overflow-hidden transition-[width] duration-200 ease-out",
+            isDesktop && studioCollapsed ? "w-14" : "w-full lg:w-80 xl:w-96",
+            activeTab !== "studio" ? "hidden lg:flex" : "flex",
+          )}
         >
           {notebook && (
             <StudyStudioPanel
               notebookId={notebook.id}
               notebookTitle={notebook.title}
               sources={sources}
+              selectedSourceIds={selectedSourceIds}
+              isCollapsed={isDesktop && studioCollapsed}
+              onToggleCollapse={() => setStudioCollapsed((prev) => !prev)}
               onSourceClick={handleStudioSourceClick}
             />
           )}

@@ -118,12 +118,80 @@ function TableBlock({ rows }: { rows: string[] }) {
   );
 }
 
+export interface MarkdownHeading {
+  id: string;
+  level: 1 | 2 | 3 | 4;
+  text: string;
+}
+
+function slugifyHeading(raw: string, index: number): string {
+  const clean = raw
+    .replace(/\*\*|\*|`/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return `section-${index}-${clean || "heading"}`;
+}
+
+function parseHeadingLine(trimmed: string): { level: 1 | 2 | 3 | 4; rawText: string; cleanText: string } | null {
+  let level: 1 | 2 | 3 | 4 | null = null;
+  let rawText = "";
+  if (trimmed.startsWith("#### ")) {
+    level = 4;
+    rawText = trimmed.slice(5);
+  } else if (trimmed.startsWith("### ")) {
+    level = 3;
+    rawText = trimmed.slice(4);
+  } else if (trimmed.startsWith("## ")) {
+    level = 2;
+    rawText = trimmed.slice(3);
+  } else if (trimmed.startsWith("# ")) {
+    level = 1;
+    rawText = trimmed.slice(2);
+  }
+  if (level === null) return null;
+  const cleanText = rawText.replace(/\*\*|\*|`/g, "").trim();
+  if (!cleanText) return null;
+  return { level, rawText, cleanText };
+}
+
+/** Extract ordered headings from Markdown outside fenced code blocks for TOC generation. */
+export function extractMarkdownHeadings(content: string): MarkdownHeading[] {
+  if (!content) return [];
+  const headings: MarkdownHeading[] = [];
+  const lines = content.split("\n");
+  let inCodeBlock = false;
+  let headingIdx = 0;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith("```")) {
+      inCodeBlock = !inCodeBlock;
+      continue;
+    }
+    if (inCodeBlock) continue;
+
+    const parsed = parseHeadingLine(trimmed);
+    if (parsed) {
+      headings.push({
+        id: slugifyHeading(parsed.cleanText, headingIdx),
+        level: parsed.level,
+        text: parsed.cleanText,
+      });
+      headingIdx += 1;
+    }
+  }
+  return headings;
+}
+
 interface MarkdownContentProps {
   content: string;
   showCursor?: boolean;
 }
 
 export function MarkdownContent({ content, showCursor = false }: MarkdownContentProps) {
+  let headingCounter = 0;
   const parts: { type: "text" | "code"; content: string; lang?: string }[] = [];
   let currentText = "";
   const lines = content.split("\n");
@@ -270,46 +338,55 @@ export function MarkdownContent({ content, showCursor = false }: MarkdownContent
           } else {
             flushList(`list-flush-${i}`);
 
-            if (trimmed.startsWith("#### ")) {
-              flushParagraph(`para-pre-h4-${i}`);
-              elements.push(
-                <h4
-                  key={`h4-${i}`}
-                  className="text-xs font-extrabold tracking-tight text-foreground uppercase pt-3 pb-0.5"
-                >
-                  {parseInlineStyles(trimmed.slice(5))}
-                </h4>
-              );
-            } else if (trimmed.startsWith("### ")) {
-              flushParagraph(`para-pre-h3-${i}`);
-              elements.push(
-                <h3
-                  key={`h3-${i}`}
-                  className="text-sm font-extrabold tracking-tight text-foreground pt-4 pb-0.5"
-                >
-                  {parseInlineStyles(trimmed.slice(4))}
-                </h3>
-              );
-            } else if (trimmed.startsWith("## ")) {
-              flushParagraph(`para-pre-h2-${i}`);
-              elements.push(
-                <h2
-                  key={`h2-${i}`}
-                  className="text-base font-extrabold tracking-tight text-foreground border-b border-border/80 pt-4 pb-1 mb-2"
-                >
-                  {parseInlineStyles(trimmed.slice(3))}
-                </h2>
-              );
-            } else if (trimmed.startsWith("# ")) {
-              flushParagraph(`para-pre-h1-${i}`);
-              elements.push(
-                <h1
-                  key={`h1-${i}`}
-                  className="text-lg font-extrabold tracking-tight text-foreground pt-5 pb-1 mb-3"
-                >
-                  {parseInlineStyles(trimmed.slice(2))}
-                </h1>
-              );
+            const headingMatch = parseHeadingLine(trimmed);
+            if (headingMatch) {
+              flushParagraph(`para-pre-h${headingMatch.level}-${i}`);
+              const headingId = slugifyHeading(headingMatch.cleanText, headingCounter++);
+              const headingProps = {
+                id: headingId,
+                "data-toc-heading": "true",
+              };
+              if (headingMatch.level === 4) {
+                elements.push(
+                  <h4
+                    key={`h4-${i}`}
+                    {...headingProps}
+                    className="scroll-mt-4 text-xs font-extrabold tracking-tight text-foreground uppercase pt-3 pb-0.5"
+                  >
+                    {parseInlineStyles(headingMatch.rawText)}
+                  </h4>
+                );
+              } else if (headingMatch.level === 3) {
+                elements.push(
+                  <h3
+                    key={`h3-${i}`}
+                    {...headingProps}
+                    className="scroll-mt-4 text-sm font-extrabold tracking-tight text-foreground pt-4 pb-0.5"
+                  >
+                    {parseInlineStyles(headingMatch.rawText)}
+                  </h3>
+                );
+              } else if (headingMatch.level === 2) {
+                elements.push(
+                  <h2
+                    key={`h2-${i}`}
+                    {...headingProps}
+                    className="scroll-mt-4 text-base font-extrabold tracking-tight text-foreground border-b border-border/80 pt-4 pb-1 mb-2"
+                  >
+                    {parseInlineStyles(headingMatch.rawText)}
+                  </h2>
+                );
+              } else {
+                elements.push(
+                  <h1
+                    key={`h1-${i}`}
+                    {...headingProps}
+                    className="scroll-mt-4 text-lg font-extrabold tracking-tight text-foreground pt-5 pb-1 mb-3"
+                  >
+                    {parseInlineStyles(headingMatch.rawText)}
+                  </h1>
+                );
+              }
             } else if (trimmed) {
               currentParagraph.push(trimmed);
             } else {

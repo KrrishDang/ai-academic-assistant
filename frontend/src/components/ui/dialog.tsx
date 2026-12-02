@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { X } from "lucide-react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
@@ -21,6 +21,8 @@ export function Dialog({
   children,
   className,
 }: DialogProps) {
+  const shouldReduceMotion = useReducedMotion();
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && open) {
@@ -42,14 +44,14 @@ export function Dialog({
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6">
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
-            className="fixed inset-0 bg-background/70 backdrop-blur-sm"
+            transition={{ duration: shouldReduceMotion ? 0.01 : 0.15, ease: [0.23, 1, 0.32, 1] }}
+            className="fixed inset-0 bg-background/75 backdrop-blur-sm"
             onClick={() => onOpenChange(false)}
             aria-hidden="true"
           />
@@ -60,12 +62,12 @@ export function Dialog({
             aria-modal="true"
             aria-labelledby={title ? "dialog-title" : undefined}
             aria-describedby={description ? "dialog-desc" : undefined}
-            initial={{ opacity: 0, scale: 0.96, y: 6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: 6 }}
-            transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 6 }}
+            animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 6 }}
+            transition={{ duration: shouldReduceMotion ? 0.01 : 0.18, ease: [0.23, 1, 0.32, 1] }}
             className={cn(
-              "relative z-50 w-full max-w-lg rounded-2xl border border-white/15 dark:border-white/[0.08] glass-panel p-6 shadow-[0_20px_50px_rgba(0,0,0,0.4)]",
+              "relative z-50 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border/80 dark:border-white/[0.08] glass-panel p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.4)]",
               className,
             )}
           >

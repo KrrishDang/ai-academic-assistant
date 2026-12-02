@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export type TooltipPlacement = "top" | "bottom" | "left" | "right";
@@ -23,6 +23,7 @@ export function Tooltip({
   delayMs = 150,
   className,
 }: TooltipProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const idRef = useRef(`tip-${Math.random().toString(36).substring(2, 9)}`);
@@ -73,10 +74,10 @@ export function Tooltip({
           <motion.div
             id={idRef.current}
             role="tooltip"
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ duration: 0.12, ease: [0.23, 1, 0.32, 1] }}
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+            animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+            transition={{ duration: shouldReduceMotion ? 0.01 : 0.12, ease: [0.23, 1, 0.32, 1] }}
             className={cn(
               "absolute z-50 pointer-events-none select-none rounded-md px-2 py-1 text-[11px] font-medium leading-tight whitespace-nowrap",
               "bg-foreground text-background shadow-md",

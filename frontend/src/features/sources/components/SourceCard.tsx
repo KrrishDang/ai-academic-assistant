@@ -10,43 +10,47 @@ import {
   File,
 } from "lucide-react";
 import type { SourceResponse } from "@/lib/api";
-import { formatBytes, formatRelativeTime, getFileExtension } from "@/lib/utils";
+import { formatBytes, formatRelativeTime, getFileExtension, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
 interface SourceCardProps {
   source: SourceResponse;
   isHighlighted?: boolean;
+  isSelected?: boolean;
+  onToggleSelect?: (sourceId: string) => void;
   onView: (source: SourceResponse) => void;
   onDelete: (source: SourceResponse) => void;
   disabled?: boolean;
 }
 
+export function getSourceFileIcon(filenameOrTitle: string, className = "w-4 h-4 shrink-0") {
+  const ext = getFileExtension(filenameOrTitle);
+  switch (ext) {
+    case ".pdf":
+      return <FileText className={cn(className, "text-rose-500")} aria-hidden="true" />;
+    case ".docx":
+    case ".doc":
+      return <FileText className={cn(className, "text-sky-500")} aria-hidden="true" />;
+    case ".pptx":
+    case ".ppt":
+      return <FileText className={cn(className, "text-amber-500")} aria-hidden="true" />;
+    case ".txt":
+      return <FileCode className={cn(className, "text-emerald-500")} aria-hidden="true" />;
+    default:
+      return <File className={cn(className, "text-muted-foreground")} aria-hidden="true" />;
+  }
+}
+
 export function SourceCard({
   source,
   isHighlighted = false,
+  isSelected = false,
+  onToggleSelect,
   onView,
   onDelete,
   disabled = false,
 }: SourceCardProps) {
   const ext = getFileExtension(source.original_filename || source.display_title);
-
-  // Helper for file type icon and color styling
-  const renderFileIcon = () => {
-    switch (ext) {
-      case ".pdf":
-        return <FileText className="w-4 h-4 text-rose-500 shrink-0" />;
-      case ".docx":
-      case ".doc":
-        return <FileText className="w-4 h-4 text-sky-500 shrink-0" />;
-      case ".pptx":
-      case ".ppt":
-        return <FileText className="w-4 h-4 text-amber-500 shrink-0" />;
-      case ".txt":
-        return <FileCode className="w-4 h-4 text-emerald-500 shrink-0" />;
-      default:
-        return <File className="w-4 h-4 text-muted-foreground shrink-0" />;
-    }
-  };
 
   const isPending = source.processing_status === "pending";
   const isFailed = source.processing_status === "failed";
@@ -56,17 +60,35 @@ export function SourceCard({
     <div
       role="article"
       aria-label={`Source: ${source.display_title}`}
-      className={`group relative p-3 rounded-xl border transition-all duration-200 cursor-pointer ${
+      className={cn(
+        "group relative p-3 rounded-xl border transition-all duration-150 cursor-pointer",
         isHighlighted
           ? "border-primary bg-primary/10 ring-2 ring-primary/30 shadow-[0_0_15px_rgba(198,244,50,0.2)]"
-          : "glass-card-interactive hover:border-primary/40"
-      }`}
+          : isSelected
+          ? "border-primary/45 bg-primary/[0.04] dark:bg-primary/[0.06] glass-card-interactive"
+          : "glass-card-interactive hover:border-primary/40",
+      )}
       onClick={() => onView(source)}
     >
-      <div className="flex items-start justify-between gap-2.5">
-        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-start gap-2 min-w-0 flex-1">
+          {onToggleSelect && (
+            <div
+              className="pt-1 shrink-0"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={() => onToggleSelect(source.id)}
+                aria-label={`Select source ${source.display_title}`}
+                className="h-3.5 w-3.5 rounded border-border text-primary focus:ring-primary cursor-pointer accent-primary"
+              />
+            </div>
+          )}
+
           <div className="mt-0.5 p-1.5 rounded-lg bg-muted/60 border border-border/40 shrink-0">
-            {renderFileIcon()}
+            {getSourceFileIcon(source.original_filename || source.display_title)}
           </div>
 
           <div className="min-w-0 flex-1">
@@ -91,13 +113,13 @@ export function SourceCard({
 
         {/* Action Buttons */}
         <div
-          className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition-opacity shrink-0"
+          className="flex items-center gap-0.5 opacity-80 group-hover:opacity-100 transition-opacity shrink-0"
           onClick={(e) => e.stopPropagation()}
         >
           <button
             type="button"
             onClick={() => onView(source)}
-            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
             title="Inspect source document"
             aria-label={`View details for ${source.display_title}`}
           >
@@ -107,7 +129,7 @@ export function SourceCard({
             type="button"
             onClick={() => onDelete(source)}
             disabled={disabled}
-            className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40"
+            className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40 cursor-pointer"
             title="Delete source"
             aria-label={`Delete ${source.display_title}`}
           >

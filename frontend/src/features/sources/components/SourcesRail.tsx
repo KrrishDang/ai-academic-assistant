@@ -1,4 +1,4 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useMemo } from "react";
 import {
   FileText,
   Upload,
@@ -6,16 +6,29 @@ import {
   Loader2,
   X,
   FileUp,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Plus,
+  ArrowUpDown,
 } from "lucide-react";
 import type { SourceResponse, ConversationResponse } from "@/lib/api";
-import { SourceCard } from "./SourceCard";
+import { SourceCard, getSourceFileIcon } from "./SourceCard";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { IconButton } from "@/components/ui/icon-button";
+import { Tooltip } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+
+type SourceSortOption = "newest" | "name" | "size";
+type SourceStatusFilter = "all" | "completed" | "pending";
 
 interface SourcesRailProps {
   sources: SourceResponse[];
   highlightedSourceId: string | null;
+  selectedSourceIds?: string[];
+  onToggleSelectSource?: (sourceId: string) => void;
+  onSelectAllSources?: (selectAll: boolean) => void;
+  isCollapsed?: boolean;
+  onToggleCollapse?: () => void;
   uploadProgress: number | null;
   uploadError: string | null;
   onDismissUploadError: () => void;
@@ -35,36 +48,52 @@ interface SourcesRailProps {
 export function SourcesRail({
   sources,
   highlightedSourceId,
+  selectedSourceIds = [],
+  onToggleSelectSource,
+  onSelectAllSources,
+  isCollapsed = false,
+  onToggleCollapse,
   uploadProgress,
   uploadError,
   onDismissUploadError,
   onUploadFile,
   onViewSource,
   onDeleteSource,
-  conversations,
-  activeConversationId,
-  onSelectConversation,
-  onCreateConversation,
-  onDeleteConversation,
-  isCreatingChat,
   className = "",
 }: SourcesRailProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<SourceSortOption>("newest");
+  const [statusFilter, setStatusFilter] = useState<SourceStatusFilter>("all");
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Check if any source is currently being processed
   const hasPendingSources = sources.some((s) => s.processing_status === "pending");
 
-  // Filter sources based on search query
-  const filteredSources = sources.filter((src) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase();
-    return (
-      src.display_title.toLowerCase().includes(q) ||
-      (src.original_filename && src.original_filename.toLowerCase().includes(q))
-    );
-  });
+  const filteredAndSortedSources = useMemo(() => {
+    const filtered = sources.filter((src) => {
+      if (statusFilter === "completed" && src.processing_status !== "completed") return false;
+      if (statusFilter === "pending" && src.processing_status === "completed") return false;
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (
+        src.display_title.toLowerCase().includes(q) ||
+        Boolean(src.original_filename && src.original_filename.toLowerCase().includes(q))
+      );
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === "name") {
+        return a.display_title.localeCompare(b.display_title);
+      }
+      if (sortBy === "size") {
+        return (b.file_size_bytes || 0) - (a.file_size_bytes || 0);
+      }
+      return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+    });
+  }, [sources, searchQuery, sortBy, statusFilter]);
+
+  const allSelected =
+    sources.length > 0 && sources.every((src) => selectedSourceIds.includes(src.id));
 
   // Drag and drop handlers
   const handleDragOver = (e: React.DragEvent) => {
@@ -88,27 +117,128 @@ export function SourcesRail({
     }
   };
 
+  const hiddenFileInput = (
+    <input
+      ref={fileInputRef}
+      type="file"
+      accept=".pdf,.docx,.pptx,.txt"
+      className="hidden"
+      onChange={(e) => {
+        onUploadFile(e.target.files);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }}
+    />
+  );
+
+  /* ─── Collapsed Vertical Icon Rail ─────────────────────────────────────────── */
+  if (isCollapsed) {
+    return (
+      <aside
+        aria-label="Collapsed sources rail"
+        className={cn(
+          "w-14 shrink-0 border-r border-border/70 flex flex-col items-center py-3 gap-2.5 glass-panel-subtle transition-[width] duration-200 ease-out",
+          className,
+        )}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+      >
+        {hiddenFileInput}
+
+        {onToggleCollapse && (
+          <Tooltip content="Expand source panel" placement="right">
+            <IconButton
+              aria-label="Expand source panel"
+              variant="ghost"
+              size="default"
+              onClick={onToggleCollapse}
+              className="text-muted-foreground hover:text-foreground"
+            >
+              <PanelLeftOpen className="w-4 h-4" />
+            </IconButton>
+          </Tooltip>
+        )}
+
+        <Tooltip content="Add sources" placement="right">
+          <IconButton
+            aria-label="Add sources"
+            variant="lime"
+            size="default"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Plus className="w-4 h-4" />
+          </IconButton>
+        </Tooltip>
+
+        {sources.length > 0 && <div className="w-6 h-px bg-border/60 my-0.5" />}
+
+        <div className="flex-1 overflow-y-auto overflow-x-hidden flex flex-col items-center gap-2 py-1 w-full">
+          {sources.map((src) => {
+            const isSelected = selectedSourceIds.includes(src.id);
+            const isHighlighted = highlightedSourceId === src.id;
+            return (
+              <Tooltip
+                key={src.id}
+                content={src.display_title || src.original_filename || "Source document"}
+                placement="right"
+              >
+                <button
+                  type="button"
+                  onClick={() => onViewSource(src)}
+                  aria-label={`Inspect source ${src.display_title}`}
+                  className={cn(
+                    "relative w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                    isHighlighted
+                      ? "border-primary bg-primary/15 ring-2 ring-primary/30"
+                      : isSelected
+                      ? "border-primary/45 bg-card/80 hover:border-primary"
+                      : "border-border/60 bg-card/40 opacity-75 hover:opacity-100 hover:border-border",
+                  )}
+                >
+                  {getSourceFileIcon(src.original_filename || src.display_title)}
+                  {isSelected && (
+                    <span
+                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-primary border border-background"
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              </Tooltip>
+            );
+          })}
+        </div>
+      </aside>
+    );
+  }
+
+  /* ─── Expanded Sources Rail ────────────────────────────────────────────────── */
   return (
     <aside
-      className={`w-full lg:w-80 shrink-0 border-r border-border/70 flex flex-col glass-panel-subtle overflow-hidden ${className}`}
+      aria-label="Sources panel"
+      className={cn(
+        "w-full lg:w-72 xl:w-80 shrink-0 border-r border-border/70 flex flex-col glass-panel-subtle overflow-hidden transition-[width] duration-200 ease-out",
+        className,
+      )}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      {/* ─── Sources Section (Top / Flex-1) ─────────────────────────────────── */}
-      <div className="flex-1 flex flex-col min-h-0 border-b border-border/60">
+      {hiddenFileInput}
+
+      <div className="flex-1 flex flex-col min-h-0">
         {/* Sources Header */}
-        <div className="p-3.5 pb-2.5 flex items-center justify-between border-b border-border/40 shrink-0 bg-card/40 backdrop-blur-md">
-          <div className="flex items-center gap-2">
-            <span className="p-1 rounded-md bg-primary/10 text-primary">
+        <div className="p-3 pb-2.5 flex items-center justify-between gap-2 border-b border-border/40 shrink-0 bg-card/40 backdrop-blur-md">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="p-1 rounded-md bg-primary/10 text-primary shrink-0">
               <FileText className="w-4 h-4 text-primary" />
             </span>
-            <h2 className="text-xs font-bold text-foreground uppercase tracking-wider">
+            <h2 className="text-xs font-bold text-foreground uppercase tracking-wider truncate">
               Sources ({sources.length})
             </h2>
             {hasPendingSources && (
               <span
-                className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-medium animate-pulse"
+                className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400 font-medium animate-pulse shrink-0"
                 title="Background text extraction running"
               >
                 <Loader2 className="w-2.5 h-2.5 animate-spin" />
@@ -117,45 +247,115 @@ export function SourcesRail({
             )}
           </div>
 
-          {/* Upload Button */}
-          <label className="cursor-pointer">
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.docx,.pptx,.txt"
-              className="hidden"
-              onChange={(e) => {
-                onUploadFile(e.target.files);
-                if (fileInputRef.current) fileInputRef.current.value = "";
-              }}
-            />
-            <span className="inline-flex items-center justify-center gap-1 text-[11px] font-bold text-primary-foreground bg-primary hover:bg-primary/90 px-2.5 py-1 rounded-lg transition-colors shadow-xs">
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              type="button"
+              variant="lime"
+              size="xs"
+              onClick={() => fileInputRef.current?.click()}
+              className="h-7 px-2.5 text-[11px] font-bold gap-1"
+            >
               <Upload className="w-3 h-3" />
-              Add Source
-            </span>
-          </label>
+              <span>Add Source</span>
+            </Button>
+
+            {onToggleCollapse && (
+              <Tooltip content="Collapse sources panel" placement="bottom">
+                <IconButton
+                  aria-label="Collapse sources panel"
+                  variant="ghost"
+                  size="sm"
+                  onClick={onToggleCollapse}
+                  className="hidden lg:inline-flex text-muted-foreground hover:text-foreground"
+                >
+                  <PanelLeftClose className="w-4 h-4" />
+                </IconButton>
+              </Tooltip>
+            )}
+          </div>
         </div>
 
-        {/* Optional Search / Filter when more than 2 sources exist */}
-        {sources.length > 2 && (
-          <div className="px-3 py-2 border-b border-border/40 shrink-0 bg-card/20">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                placeholder="Filter sources..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-background border border-border/60 rounded-lg pl-8 pr-7 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="w-3 h-3" />
-                </button>
+        {/* Filter, Sort & Select-All Controls */}
+        {sources.length > 0 && (
+          <div className="px-3 py-2 border-b border-border/40 shrink-0 bg-card/20 space-y-2">
+            {sources.length > 1 && (
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex-1 min-w-0">
+                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    aria-label="Filter sources"
+                    placeholder="Filter sources..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    className="w-full bg-background border border-border/60 rounded-lg pl-8 pr-7 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label="Clear source filter"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="relative shrink-0">
+                  <ArrowUpDown className="w-3 h-3 absolute left-2 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
+                  <select
+                    aria-label="Sort sources"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as SourceSortOption)}
+                    className="h-7 pl-6 pr-2 rounded-lg border border-border/60 bg-background text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                  >
+                    <option value="newest">Newest</option>
+                    <option value="name">A–Z</option>
+                    <option value="size">Size</option>
+                  </select>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              {onSelectAllSources ? (
+                <label className="inline-flex items-center gap-2 cursor-pointer text-muted-foreground hover:text-foreground font-medium">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={(e) => onSelectAllSources(e.target.checked)}
+                    aria-label="Select all sources"
+                    className="h-3.5 w-3.5 rounded border-border text-primary focus:ring-primary accent-primary cursor-pointer"
+                  />
+                  <span>
+                    Select all ({selectedSourceIds.length}/{sources.length})
+                  </span>
+                </label>
+              ) : (
+                <span className="text-muted-foreground font-medium">
+                  {sources.length} loaded
+                </span>
+              )}
+
+              {sources.length > 1 && (
+                <div className="flex items-center gap-1">
+                  {(["all", "completed"] as const).map((statusOpt) => (
+                    <button
+                      key={statusOpt}
+                      type="button"
+                      onClick={() => setStatusFilter(statusOpt)}
+                      className={cn(
+                        "px-1.5 py-0.5 rounded text-[10px] font-semibold capitalize transition-colors cursor-pointer",
+                        statusFilter === statusOpt
+                          ? "bg-primary/15 text-primary"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      {statusOpt === "all" ? "All" : "Ready"}
+                    </button>
+                  ))}
+                </div>
               )}
             </div>
           </div>
@@ -188,6 +388,7 @@ export function SourcesRail({
               type="button"
               onClick={onDismissUploadError}
               className="p-1 hover:text-foreground shrink-0"
+              aria-label="Dismiss upload error"
               title="Dismiss error"
             >
               <X className="w-3 h-3" />
@@ -195,7 +396,7 @@ export function SourcesRail({
           </div>
         )}
 
-        {/* Drag and drop overlay banner if dragging */}
+        {/* Drag and drop overlay banner */}
         {isDragOver && (
           <div className="p-4 m-2 border-2 border-dashed border-primary bg-primary/10 rounded-xl text-center space-y-1 animate-pulse">
             <FileUp className="w-6 h-6 mx-auto text-primary" />
@@ -231,16 +432,18 @@ export function SourcesRail({
                 Supported: PDF, DOCX, PPTX, TXT (&le; 20 MB)
               </p>
             </div>
-          ) : filteredSources.length === 0 ? (
+          ) : filteredAndSortedSources.length === 0 ? (
             <div className="p-6 text-center text-muted-foreground text-xs">
-              No sources matched "{searchQuery}"
+              No sources matched &ldquo;{searchQuery}&rdquo;
             </div>
           ) : (
-            filteredSources.map((src) => (
+            filteredAndSortedSources.map((src) => (
               <SourceCard
                 key={src.id}
                 source={src}
                 isHighlighted={highlightedSourceId === src.id}
+                isSelected={selectedSourceIds.includes(src.id)}
+                onToggleSelect={onToggleSelectSource}
                 onView={onViewSource}
                 onDelete={onDeleteSource}
               />

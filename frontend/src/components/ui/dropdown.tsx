@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export interface DropdownItem {
@@ -25,6 +25,7 @@ export function DropdownMenu({
   placement = "bottom-right",
   className,
 }: DropdownMenuProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [isOpen, setIsOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number>(-1);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -105,10 +106,10 @@ export function DropdownMenu({
           <motion.div
             ref={menuRef}
             role="menu"
-            initial={{ opacity: 0, scale: 0.95, y: -2 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: -2 }}
-            transition={{ duration: 0.12, ease: [0.23, 1, 0.32, 1] }}
+            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: -2 }}
+            animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95, y: -2 }}
+            transition={{ duration: shouldReduceMotion ? 0.01 : 0.12, ease: [0.23, 1, 0.32, 1] }}
             className={cn(
               "absolute z-50 min-w-[160px] rounded-xl border border-white/15 dark:border-white/[0.08] glass-panel p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.35)]",
               placementStyles[placement],
