@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   BookOpen,
   Clock,
+  LayoutDashboard,
   Settings,
   Sparkles,
   ChevronLeft,
@@ -94,13 +95,13 @@ export function NavigationSidebar({
     }
   };
 
-  // Primary Navigation destinations: Chat-first
+  // Primary destinations. New Chat remains an action in the quick bar below.
   const primaryNavItems: NavItemDef[] = [
     {
-      id: "workspace",
-      label: "New Chat",
+      id: "dashboard",
+      label: "Dashboard",
       to: "/",
-      icon: MessageSquare,
+      icon: LayoutDashboard,
       matchPrefix: "/",
     },
     {
@@ -143,10 +144,10 @@ export function NavigationSidebar({
   };
 
   const isRouteActive = (item: NavItemDef) => {
-    if (item.id === "workspace") {
+    if (item.id === "dashboard") {
       return location.pathname === "/";
     }
-    return location.pathname.startsWith(item.to);
+    return location.pathname.startsWith(item.matchPrefix || item.to);
   };
 
   return (

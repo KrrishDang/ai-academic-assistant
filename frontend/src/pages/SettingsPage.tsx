@@ -1,13 +1,11 @@
 import { useState, useEffect } from "react";
-import { Cpu, Thermometer, Check, Sparkles, ShieldCheck, Copy, Database, RefreshCw, Sun, Moon, Laptop, PanelLeft, PanelTop } from "lucide-react";
+import { Cpu, Thermometer, Check, Sparkles, ShieldCheck, Copy, Database, RefreshCw, Sun, Moon, Laptop } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { getAnonymousSessionId } from "@/lib/api";
 import { clearAllLocalData } from "@/lib/db";
 import { useTheme } from "@/features/theme/ThemeContext";
-import { useNavigationLayout } from "@/features/preferences/useNavigationLayout";
-import type { NavigationLayout } from "@/features/preferences/navigationLayoutPreference";
 
 export function SettingsPage() {
   const [model, setModel] = useState("gemini-2.5-flash");
@@ -17,7 +15,6 @@ export function SettingsPage() {
   const [sessionId, setSessionId] = useState("");
 
   const { theme, setTheme } = useTheme();
-  const { navigationLayout, setNavigationLayout } = useNavigationLayout();
 
   useEffect(() => {
     setSessionId(getAnonymousSessionId());
@@ -79,78 +76,6 @@ export function SettingsPage() {
           Settings Saved Automatically
         </div>
       )}
-
-      {/* ── Navigation Layout ──────────────────────────────────────── */}
-      <Card className="border border-border/80 bg-card p-5 space-y-4 shadow-xs">
-        <div>
-          <h2 className="text-xs font-bold text-foreground uppercase tracking-wider">Navigation Layout</h2>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
-            Choose where primary navigation appears on desktop. Mobile always uses a compact navigation drawer.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" role="group" aria-label="Navigation layout">
-          {(["top-bar", "sidebar"] as NavigationLayout[]).map((layout) => {
-            const selected = navigationLayout === layout;
-            const isTopBar = layout === "top-bar";
-            const PreviewIcon = isTopBar ? PanelTop : PanelLeft;
-            return (
-              <button
-                key={layout}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => {
-                  setNavigationLayout(layout);
-                  triggerSave();
-                }}
-                className={`rounded-xl border p-3 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                  selected
-                    ? "border-primary bg-primary/10 ring-2 ring-primary/20"
-                    : "border-border/80 bg-card hover:border-primary/40"
-                }`}
-              >
-                <div className="mb-3 flex h-16 overflow-hidden rounded-lg border border-border/70 bg-background p-1.5" aria-hidden="true">
-                  {isTopBar ? (
-                    <div className="flex w-full flex-col gap-1.5">
-                      <div className="flex h-4 items-center gap-1 rounded bg-muted/80 px-1.5">
-                        <span className="size-1.5 rounded-full bg-primary" />
-                        <span className="h-1 w-10 rounded bg-muted-foreground/30" />
-                        <span className="ml-auto h-1 w-8 rounded bg-muted-foreground/20" />
-                      </div>
-                      <div className="flex flex-1 gap-1.5">
-                        <span className="w-2/3 rounded bg-card" />
-                        <span className="flex-1 rounded bg-muted/50" />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex w-full gap-1.5">
-                      <div className="flex w-7 flex-col items-center gap-1 rounded bg-muted/80 py-1">
-                        <span className="size-1.5 rounded-full bg-primary" />
-                        <span className="h-1 w-3 rounded bg-muted-foreground/30" />
-                        <span className="h-1 w-3 rounded bg-muted-foreground/20" />
-                      </div>
-                      <div className="flex flex-1 gap-1.5">
-                        <span className="w-2/3 rounded bg-card" />
-                        <span className="flex-1 rounded bg-muted/50" />
-                      </div>
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <PreviewIcon size={15} className={selected ? "text-primary" : "text-muted-foreground"} aria-hidden="true" />
-                  <span className="text-xs font-bold text-foreground">{isTopBar ? "Top Bar" : "Sidebar"}</span>
-                  {selected && <Badge variant="lime" className="ml-auto text-[9px] px-1.5 py-0">Selected</Badge>}
-                </div>
-                <p className="mt-1 pl-[23px] text-[10px] leading-relaxed text-muted-foreground">
-                  {isTopBar
-                    ? "Keep app navigation in the compact header above your workspace."
-                    : "Keep app navigation in a persistent left rail beside your workspace."}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-      </Card>
 
       {/* ── Theme Appearance ─────────────────────────────────────────── */}
       <Card className="border border-border/80 bg-card p-5 space-y-4 shadow-xs">

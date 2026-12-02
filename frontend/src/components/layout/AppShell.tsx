@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useState, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { Menu } from "lucide-react";
 import { WorkspaceHeader } from "./WorkspaceHeader";
-import { DashboardHeader } from "./DashboardHeader";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,10 +9,6 @@ import { Button } from "@/components/ui/button";
 import { GlobalSearch } from "@/features/search/GlobalSearch";
 import { useAuth } from "@/features/auth/AuthContext";
 import { createNotebook } from "@/lib/api";
-import { createChatWorkspace, ChatCreationError } from "@/features/chat/chatService";
-import { useToast } from "@/components/ui/toast";
-import { NavigationLayoutProvider } from "@/features/preferences/NavigationLayoutProvider";
-import { useNavigationLayout } from "@/features/preferences/useNavigationLayout";
 import { cn } from "@/lib/utils";
 
 const NavigationSidebar = lazy(() =>
@@ -25,37 +21,31 @@ export interface AppShellProps {
 
 /**
  * Master Application Shell (The Academic Monolith).
- * Provides a consistent top navigation, global keyboard shortcuts, and search palette.
+ * Provides persistent sidebar navigation, global keyboard shortcuts, and search palette.
  */
 export function AppShell({ children }: AppShellProps) {
-  return (
-    <NavigationLayoutProvider>
-      <AppShellContent>{children}</AppShellContent>
-    </NavigationLayoutProvider>
-  );
+  return <AppShellContent>{children}</AppShellContent>;
 }
 
 function AppShellContent({ children }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const { navigationLayout } = useNavigationLayout();
 
   const [searchModalOpen, setSearchModalOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
-    typeof window !== "undefined" && window.innerWidth < 1024,
+    typeof window !== "undefined" && window.innerWidth < 768,
   );
   const [viewportWidth, setViewportWidth] = useState(() =>
     typeof window !== "undefined" ? window.innerWidth : 1280,
   );
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const mobileDrawerRef = useRef<HTMLDivElement>(null);
-  const toast = useToast();
 
   useEffect(() => {
     const updateViewport = () => {
       setViewportWidth(window.innerWidth);
-      setSidebarCollapsed(window.innerWidth < 1024);
-      if (window.innerWidth >= 1024) setMobileDrawerOpen(false);
+      setSidebarCollapsed(window.innerWidth < 768);
+      if (window.innerWidth >= 768) setMobileDrawerOpen(false);
     };
     window.addEventListener("resize", updateViewport);
     return () => window.removeEventListener("resize", updateViewport);
@@ -123,7 +113,6 @@ function AppShellContent({ children }: AppShellProps) {
       if (
         (e.metaKey || e.ctrlKey) &&
         e.key.toLowerCase() === "b" &&
-        navigationLayout === "sidebar" &&
         viewportWidth >= 768
       ) {
         e.preventDefault();
@@ -132,7 +121,7 @@ function AppShellContent({ children }: AppShellProps) {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [navigationLayout, viewportWidth]);
+  }, [viewportWidth]);
 
   const handleCreateNotebook = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,10 +162,7 @@ function AppShellContent({ children }: AppShellProps) {
     location.pathname.startsWith("/notebooks/") && location.pathname !== "/notebooks";
   const isAuthenticatedArea = isAuthenticated;
   const isMobile = viewportWidth < 768;
-  const usesNavigationDrawer = viewportWidth < 1024;
-  const showSidebar = isAuthenticatedArea && navigationLayout === "sidebar" && !isMobile;
-
-  // The dashboard's isDashboardStandalone route and every authenticated route share DashboardHeader.
+  const showSidebar = isAuthenticatedArea && !isMobile;
 
   return (
     <div
@@ -221,28 +207,23 @@ function AppShellContent({ children }: AppShellProps) {
           isEdgeToEdgeWorkspace && "min-h-0 h-full overflow-hidden",
         )}
       >
-        {/* Top Bar is the default desktop layout; phones always use the menu drawer. */}
-        {isAuthenticatedArea && (navigationLayout === "top-bar" || isMobile) ? (
-          <DashboardHeader
-            onOpenSearch={() => setSearchModalOpen(true)}
-            onOpenMobileNavigation={() => setMobileDrawerOpen(true)}
-            onNewChat={async () => {
-              try {
-                const { notebook, conversation } = await createChatWorkspace();
-                toast.success("Chat created", `Notebook "${notebook.title}" is ready.`);
-                navigate(`/notebooks/${notebook.id}?conversation=${conversation.id}`);
-              } catch (error) {
-                if (error instanceof ChatCreationError) {
-                  navigate(`/notebooks/${error.notebookId}`);
-                }
-                toast.error("Could not start chat", error instanceof Error ? error.message : "Please try again.");
-              }
-            }}
-            onNewNotebook={() => setNewNotebookOpen(true)}
-          />
-        ) : !isAuthenticatedArea ? (
+        {isAuthenticatedArea && isMobile && (
+          <div className="flex shrink-0 items-center border-b border-border/60 px-3 py-2">
+            <button
+              type="button"
+              aria-label="Open navigation menu"
+              aria-haspopup="dialog"
+              onClick={() => setMobileDrawerOpen(true)}
+              className="inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-foreground hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Menu size={16} aria-hidden="true" />
+              <span>Menu</span>
+            </button>
+          </div>
+        )}
+        {!isAuthenticatedArea && (
           <WorkspaceHeader onOpenMobileDrawer={() => {}} onOpenSearch={() => setSearchModalOpen(true)} />
-        ) : null}
+        )}
 
         {/* Dynamic Route Content */}
         <main
@@ -257,11 +238,11 @@ function AppShellContent({ children }: AppShellProps) {
         </main>
       </div>
 
-      {isAuthenticatedArea && usesNavigationDrawer && (
+      {isAuthenticatedArea && isMobile && (
           <div
             aria-hidden={!mobileDrawerOpen}
             className={cn(
-              "fixed inset-0 z-50 flex lg:hidden transition-opacity duration-200 motion-reduce:transition-none",
+              "fixed inset-0 z-50 flex md:hidden transition-opacity duration-200 motion-reduce:transition-none",
               mobileDrawerOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
             )}
           >

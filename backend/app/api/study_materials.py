@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import uuid
 from typing import Annotated, List
 
@@ -23,6 +24,7 @@ from app.schemas.study_material import (
     StudyMaterialResponse,
 )
 from app.services.gemini_service import GeminiService, GeminiServiceError
+from app.services.gemini_service import GeminiStreamError
 from app.services.notebook_study_service import (
     EmptyNotebookError,
     InvalidConfigurationError,
@@ -41,6 +43,22 @@ def get_study_service() -> NotebookStudyService:
     settings = get_settings()
     gemini_service = GeminiService(settings)
     return NotebookStudyService(settings, gemini_service)
+
+
+def _generation_http_exception(error: GeminiServiceError) -> HTTPException:
+    """Return a safe, actionable provider failure while preserving retry timing when known."""
+    if isinstance(error, GeminiStreamError) and error.http_status_code is not None:
+        retry_after = error.retry_after_seconds
+        headers = {"Retry-After": str(max(1, math.ceil(retry_after)))} if retry_after is not None else None
+        return HTTPException(
+            status_code=error.http_status_code,
+            detail=str(error),
+            headers=headers,
+        )
+    return HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail="Study assistant generation failed. Please try again shortly.",
+    )
 
 
 # ─── Notebook-Scoped Generation Endpoints ─────────────────────────────────────
@@ -72,10 +90,7 @@ async def generate_notebook_study_guide(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
     except GeminiServiceError as err:
         logger.error("Gemini failure generating study guide: %s", err)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Study assistant generation failed: {err}",
-        ) from err
+        raise _generation_http_exception(err) from err
     except Exception as err:
         logger.exception("Unexpected error generating study guide for notebook %s", notebook_id)
         raise HTTPException(
@@ -111,10 +126,7 @@ async def generate_notebook_flashcards(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(err)) from err
     except GeminiServiceError as err:
         logger.error("Gemini failure generating flashcards: %s", err)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Study assistant generation failed: {err}",
-        ) from err
+        raise _generation_http_exception(err) from err
     except Exception as err:
         logger.exception("Unexpected error generating flashcards for notebook %s", notebook_id)
         raise HTTPException(
@@ -152,10 +164,7 @@ async def generate_notebook_exam_paper(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(err)) from err
     except GeminiServiceError as err:
         logger.error("Gemini failure generating exam paper: %s", err)
-        raise HTTPException(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Study assistant generation failed: {err}",
-        ) from err
+        raise _generation_http_exception(err) from err
     except Exception as err:
         logger.exception("Unexpected error generating exam paper for notebook %s", notebook_id)
         raise HTTPException(

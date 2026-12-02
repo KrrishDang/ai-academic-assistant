@@ -1,23 +1,17 @@
 import test from "node:test";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
-import {
-  NAVIGATION_LAYOUT_STORAGE_KEY,
-  normalizeNavigationLayout,
-  readNavigationLayout,
-  writeNavigationLayout,
-} from "../src/features/preferences/navigationLayoutPreference.ts";
 
 test("AppShell Navigation: Route-Aware Matching Logic", async (t) => {
   const isRouteActive = (routePath, targetItem) => {
-    if (targetItem.id === "workspace") {
+    if (targetItem.id === "dashboard") {
       return routePath === "/";
     }
     return routePath.startsWith(targetItem.to);
   };
 
-  await t.test("New Chat and Notebooks are active on their own routes", () => {
-    const workspaceDef = { id: "workspace", to: "/notebooks" };
+  await t.test("Dashboard and Notebooks are active on their own routes", () => {
+    const workspaceDef = { id: "dashboard", to: "/" };
     assert.equal(isRouteActive("/", workspaceDef), true);
     assert.equal(isRouteActive("/notebooks", workspaceDef), false);
     assert.equal(isRouteActive("/notebooks/nb-123", workspaceDef), false);
@@ -105,18 +99,19 @@ test("AppShell Navigation: User Profile & Initials Generation", async (t) => {
 
 test("AppShell Responsive Layout: Desktop sidebar and compact drawer contracts", async (t) => {
   const shell = await readFile(new URL("../src/components/layout/AppShell.tsx", import.meta.url), "utf8");
-  const header = await readFile(new URL("../src/components/layout/DashboardHeader.tsx", import.meta.url), "utf8");
+  const sidebar = await readFile(new URL("../src/components/layout/NavigationSidebar.tsx", import.meta.url), "utf8");
 
-  await t.test("Desktop sidebar widths follow the existing expanded and collapsed sizes", () => {
+  await t.test("Desktop and tablet use persistent sidebar widths", () => {
     assert.match(shell, /sidebarCollapsed \? 68 : 240/);
     assert.match(shell, /showSidebar \? "flex-row" : "flex-col"/);
+    assert.match(shell, /const showSidebar = isAuthenticatedArea && !isMobile/);
   });
 
-  await t.test("Tablet and mobile top navigation expose the navigation drawer", () => {
-    assert.match(shell, /viewportWidth < 1024/);
+  await t.test("Mobile exposes an accessible navigation drawer", () => {
     assert.match(shell, /viewportWidth < 768/);
-    assert.match(header, /lg:hidden/);
+    assert.match(shell, /aria-label="Open navigation menu"/);
     assert.match(shell, /aria-modal=\{mobileDrawerOpen\}/);
+    assert.match(sidebar, /isMobile/);
   });
 });
 
@@ -142,67 +137,40 @@ test("AppShell Keyboard Navigation: Shortcut Detection Contract", async (t) => {
   });
 });
 
-test("Application shell supports both desktop navigation layouts and a mobile drawer", async () => {
+test("Application shell uses the sidebar on desktop and an accessible mobile drawer", async () => {
   const shell = await readFile(new URL("../src/components/layout/AppShell.tsx", import.meta.url), "utf8");
-  const header = await readFile(new URL("../src/components/layout/DashboardHeader.tsx", import.meta.url), "utf8");
   const sidebar = await readFile(new URL("../src/components/layout/NavigationSidebar.tsx", import.meta.url), "utf8");
-  assert.match(shell, /navigationLayout === "sidebar"/);
+  assert.doesNotMatch(shell, /DashboardHeader|NavigationLayoutProvider|useNavigationLayout/);
+  assert.match(shell, /const showSidebar = isAuthenticatedArea && !isMobile/);
   assert.match(shell, /mobileDrawerOpen/);
   assert.match(shell, /motion-reduce:transition-none/);
-  assert.match(shell, /<DashboardHeader[\s\S]*onNewChat/);
   assert.match(shell, /<NavigationSidebar/);
   assert.match(shell, /aria-label="Close navigation menu"[\s\S]*tabIndex=\{mobileDrawerOpen \? 0 : -1\}/);
-  assert.match(header, /onOpenMobileNavigation/);
+  assert.match(shell, /aria-modal=\{mobileDrawerOpen\}/);
+  assert.match(shell, /aria-label="Open navigation menu"/);
+  assert.match(sidebar, /label: "Dashboard"/);
   assert.match(sidebar, /ThemeToggle/);
   assert.match(sidebar, /onOpenNewNotebook/);
+  assert.match(sidebar, /handleCreateNewChat/);
   assert.match(sidebar, /label: "Notebooks"/);
-  assert.match(header, /to="\/notebooks"/);
-  assert.match(header, /New Chat/);
-  assert.match(header, /Settings/);
-  assert.match(header, /logout\(\)/);
+  assert.match(sidebar, /label: "Settings"/);
+  assert.match(sidebar, /onClick=\{logout\}/);
 });
 
-test("Global application header stays above route content across authenticated shell layouts", async () => {
+test("Sidebar replaces the global Top Bar without leaving a desktop header gap", async () => {
   const shell = await readFile(new URL("../src/components/layout/AppShell.tsx", import.meta.url), "utf8");
-  const header = await readFile(new URL("../src/components/layout/DashboardHeader.tsx", import.meta.url), "utf8");
-  const topBar = shell.indexOf("<DashboardHeader");
+  const sidebar = shell.indexOf("<NavigationSidebar");
   const routeContent = shell.indexOf("<main");
-
-  assert.ok(topBar >= 0 && routeContent > topBar, "global Top Bar must render before route content in document order");
+  assert.ok(sidebar >= 0 && routeContent > sidebar);
+  assert.doesNotMatch(shell, /<DashboardHeader/);
   assert.match(shell, /isEdgeToEdgeWorkspace \? "h-dvh max-h-dvh overflow-hidden" : "min-h-dvh"/);
   assert.match(shell, /"flex-1 flex flex-col min-w-0 min-h-0"/);
   assert.match(shell, /"flex-1 min-h-0"/);
   assert.match(shell, /showSidebar \? "flex-row" : "flex-col"/);
-  assert.match(header, /sticky top-0 z-20 w-full shrink-0/);
+  assert.match(shell, /isAuthenticatedArea && isMobile/);
 });
 
-test("Navigation layout preference safely persists its versioned values", () => {
-  const values = new Map();
-  const storage = {
-    getItem: (key) => values.get(key) ?? null,
-    setItem: (key, value) => values.set(key, value),
-  };
-
-  assert.equal(NAVIGATION_LAYOUT_STORAGE_KEY, "ai-academic-assistant:preferences:navigation-layout:v1");
-  assert.equal(normalizeNavigationLayout("sidebar"), "sidebar");
-  assert.equal(normalizeNavigationLayout("top-bar"), "top-bar");
-  assert.equal(normalizeNavigationLayout("invalid"), "top-bar");
-  assert.equal(readNavigationLayout(storage), "top-bar");
-  writeNavigationLayout("sidebar", storage);
-  assert.equal(readNavigationLayout(storage), "sidebar");
-  assert.equal(readNavigationLayout(storage), "sidebar", "a fresh shell initialization sees the saved value");
-  assert.equal(readNavigationLayout({ getItem: () => "stale-value" }), "top-bar");
-  assert.equal(readNavigationLayout({ getItem: () => { throw new Error("blocked"); } }), "top-bar");
-  assert.equal(readNavigationLayout(), "top-bar", "server-side or unavailable storage falls back to Top Bar");
-  assert.doesNotThrow(() => writeNavigationLayout("sidebar", { getItem: () => null, setItem: () => { throw new Error("blocked"); } }));
-});
-
-test("Settings offers accessible Top Bar and Sidebar preference previews", async () => {
+test("Settings no longer shows the redundant navigation-layout preference", async () => {
   const settings = await readFile(new URL("../src/pages/SettingsPage.tsx", import.meta.url), "utf8");
-  assert.match(settings, /Navigation Layout/);
-  assert.match(settings, /Top Bar/);
-  assert.match(settings, /Sidebar/);
-  assert.match(settings, /const selected = navigationLayout === layout/);
-  assert.match(settings, /aria-pressed=\{selected\}/);
-  assert.match(settings, /setNavigationLayout\(layout\)/);
+  assert.doesNotMatch(settings, /Navigation Layout|Top Bar|useNavigationLayout/);
 });
