@@ -1,7 +1,5 @@
-import React, { useState, useEffect, type ReactNode } from "react";
+import React, { lazy, Suspense, useState, useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence, motion } from "framer-motion";
-import { NavigationSidebar } from "./NavigationSidebar";
 import { WorkspaceHeader } from "./WorkspaceHeader";
 import { DashboardHeader } from "./DashboardHeader";
 import { Dialog } from "@/components/ui/dialog";
@@ -11,7 +9,15 @@ import { Button } from "@/components/ui/button";
 import { GlobalSearch } from "@/features/search/GlobalSearch";
 import { useAuth } from "@/features/auth/AuthContext";
 import { createNotebook } from "@/lib/api";
+import { createChatWorkspace, ChatCreationError } from "@/features/chat/chatService";
+import { useToast } from "@/components/ui/toast";
+import { NavigationLayoutProvider } from "@/features/preferences/NavigationLayoutProvider";
+import { useNavigationLayout } from "@/features/preferences/useNavigationLayout";
 import { cn } from "@/lib/utils";
+
+const NavigationSidebar = lazy(() =>
+  import("./NavigationSidebar").then((module) => ({ default: module.NavigationSidebar })),
+);
 
 export interface AppShellProps {
   children?: ReactNode;
@@ -19,16 +25,86 @@ export interface AppShellProps {
 
 /**
  * Master Application Shell (The Academic Monolith).
- * Integrates persistent desktop sidebar, mobile responsive drawer, contextual header,
- * global keyboard shortcuts, and search palette.
+ * Provides a consistent top navigation, global keyboard shortcuts, and search palette.
  */
 export function AppShell({ children }: AppShellProps) {
+  return (
+    <NavigationLayoutProvider>
+      <AppShellContent>{children}</AppShellContent>
+    </NavigationLayoutProvider>
+  );
+}
+
+function AppShellContent({ children }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { navigationLayout } = useNavigationLayout();
 
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [searchModalOpen, setSearchModalOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
+    typeof window !== "undefined" && window.innerWidth < 1024,
+  );
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth : 1280,
+  );
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
+  const toast = useToast();
+
+  useEffect(() => {
+    const updateViewport = () => {
+      setViewportWidth(window.innerWidth);
+      setSidebarCollapsed(window.innerWidth < 1024);
+      if (window.innerWidth >= 1024) setMobileDrawerOpen(false);
+    };
+    window.addEventListener("resize", updateViewport);
+    return () => window.removeEventListener("resize", updateViewport);
+  }, []);
+
+  useEffect(() => {
+    setMobileDrawerOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const panel = mobileDrawerRef.current;
+    if (!panel) return;
+    if (mobileDrawerOpen) panel.removeAttribute("inert");
+    else panel.setAttribute("inert", "");
+  }, [mobileDrawerOpen, viewportWidth]);
+
+  useEffect(() => {
+    if (!mobileDrawerOpen) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const drawer = mobileDrawerRef.current;
+    const focusable = () => drawer?.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    );
+    focusable()?.[0]?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileDrawerOpen(false);
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const items = focusable();
+      if (!items?.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previousFocus?.focus();
+    };
+  }, [mobileDrawerOpen]);
 
   // New Notebook Quick Modal State
   const [newNotebookOpen, setNewNotebookOpen] = useState(false);
@@ -37,42 +113,26 @@ export function AppShell({ children }: AppShellProps) {
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
-  // Check viewport on mount and resize
-  const [isMobile, setIsMobile] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth < 1024 : false,
-  );
-
-  useEffect(() => {
-    const handleResize = () => {
-      setIsMobile(window.innerWidth < 1024);
-      if (window.innerWidth >= 1024) {
-        setMobileDrawerOpen(false);
-      }
-    };
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  // Global Keyboard Shortcuts (Ctrl+K / Cmd+K for Search, Ctrl+B / Cmd+B for Sidebar)
+  // Global Search shortcut (Ctrl+K / Cmd+K).
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setSearchModalOpen((prev) => !prev);
       }
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === "b" &&
+        navigationLayout === "sidebar" &&
+        viewportWidth >= 768
+      ) {
         e.preventDefault();
-        setIsCollapsed((prev) => !prev);
+        setSidebarCollapsed((collapsed) => !collapsed);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
-
-  // Close mobile drawer on route transition
-  useEffect(() => {
-    setMobileDrawerOpen(false);
-  }, [location.pathname]);
+  }, [navigationLayout, viewportWidth]);
 
   const handleCreateNotebook = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,17 +169,21 @@ export function AppShell({ children }: AppShellProps) {
     return <div className="min-h-screen bg-[#0B0B0C] text-[#FAFAFA]">{children}</div>;
   }
 
-  const isDashboardStandalone =
-    location.pathname === "/" && isAuthenticated;
-
   const isEdgeToEdgeWorkspace =
     location.pathname.startsWith("/notebooks/") && location.pathname !== "/notebooks";
+  const isAuthenticatedArea = isAuthenticated;
+  const isMobile = viewportWidth < 768;
+  const usesNavigationDrawer = viewportWidth < 1024;
+  const showSidebar = isAuthenticatedArea && navigationLayout === "sidebar" && !isMobile;
+
+  // The dashboard's isDashboardStandalone route and every authenticated route share DashboardHeader.
 
   return (
     <div
       className={cn(
         "bg-background text-foreground flex overflow-x-hidden selection:bg-[#C6F432]/30 selection:text-[#0B0B0C] dark:selection:text-[#C6F432] relative",
         isEdgeToEdgeWorkspace ? "h-screen max-h-screen overflow-hidden" : "min-h-screen",
+        showSidebar ? "flex-row" : "flex-col",
       )}
     >
       {/* ─── Ambient Lighting & Visual Depth Layer ─────────────────── */}
@@ -128,50 +192,101 @@ export function AppShell({ children }: AppShellProps) {
         <div className="absolute bottom-10 right-10 w-[450px] h-[350px] bg-primary/[0.04] dark:bg-primary/[0.025] blur-[120px] rounded-full" />
       </div>
 
-      {/* ─── 1. Desktop Persistent Sidebar (>= 1024px, hidden on dashboard) ─ */}
-      {!isDashboardStandalone && (
+      {isAuthenticatedArea && !isMobile && (
         <div
-          className={cn(
-            "hidden lg:block fixed inset-y-0 left-0 z-30 transition-all duration-150 ease-out",
-            isCollapsed ? "w-[68px]" : "w-[240px]",
-          )}
+          aria-hidden={!showSidebar}
+          className="sticky top-0 z-30 h-screen shrink-0 overflow-hidden transition-[width,opacity] duration-200 ease-in-out motion-reduce:transition-none"
+          style={{
+            width: showSidebar ? (sidebarCollapsed ? 68 : 240) : 0,
+            opacity: showSidebar ? 1 : 0,
+          }}
         >
-          <NavigationSidebar
-            isCollapsed={isCollapsed}
-            onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
-            onOpenSearch={() => setSearchModalOpen(true)}
-            onOpenNewNotebook={() => setNewNotebookOpen(true)}
-          />
+          {showSidebar && (
+            <Suspense fallback={null}>
+              <NavigationSidebar
+                isCollapsed={sidebarCollapsed}
+                onToggleCollapse={() => setSidebarCollapsed((collapsed) => !collapsed)}
+                onOpenSearch={() => setSearchModalOpen(true)}
+                onOpenNewNotebook={() => setNewNotebookOpen(true)}
+              />
+            </Suspense>
+          )}
         </div>
       )}
 
-      {/* ─── 2. Mobile Drawer (< 1024px, hidden on dashboard) ─────────────── */}
-      {!isDashboardStandalone && (
-        <AnimatePresence>
-          {mobileDrawerOpen && (
-            <div className="fixed inset-0 z-50 lg:hidden flex">
-              {/* Backdrop */}
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
-                className="fixed inset-0 bg-background/80 backdrop-blur-xs"
-                onClick={() => setMobileDrawerOpen(false)}
-                aria-hidden="true"
-              />
+      {/* ─── Main Application Stage ──────────────────────────────────── */}
+      <div
+        className={cn(
+          "flex-1 flex flex-col min-w-0",
+          isEdgeToEdgeWorkspace && "min-h-0 h-full overflow-hidden",
+        )}
+      >
+        {/* Top Bar is the default desktop layout; phones always use the menu drawer. */}
+        {isAuthenticatedArea && (navigationLayout === "top-bar" || isMobile) ? (
+          <DashboardHeader
+            onOpenSearch={() => setSearchModalOpen(true)}
+            onOpenMobileNavigation={() => setMobileDrawerOpen(true)}
+            onNewChat={async () => {
+              try {
+                const { notebook, conversation } = await createChatWorkspace();
+                toast.success("Chat created", `Notebook "${notebook.title}" is ready.`);
+                navigate(`/notebooks/${notebook.id}?conversation=${conversation.id}`);
+              } catch (error) {
+                if (error instanceof ChatCreationError) {
+                  navigate(`/notebooks/${error.notebookId}`);
+                }
+                toast.error("Could not start chat", error instanceof Error ? error.message : "Please try again.");
+              }
+            }}
+            onNewNotebook={() => setNewNotebookOpen(true)}
+          />
+        ) : !isAuthenticatedArea ? (
+          <WorkspaceHeader onOpenMobileDrawer={() => {}} onOpenSearch={() => setSearchModalOpen(true)} />
+        ) : null}
 
-              {/* Sliding Drawer Panel */}
-              <motion.div
-                initial={{ x: "-100%" }}
-                animate={{ x: 0 }}
-                exit={{ x: "-100%" }}
-                transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-                className="relative z-50 w-[260px] max-w-[85vw] h-full shadow-2xl"
-              >
+        {/* Dynamic Route Content */}
+        <main
+          className={cn(
+            "flex-1 min-h-0",
+            isEdgeToEdgeWorkspace
+              ? "p-0 overflow-hidden flex flex-col"
+              : "p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full",
+          )}
+        >
+          {children}
+        </main>
+      </div>
+
+      {isAuthenticatedArea && usesNavigationDrawer && (
+          <div
+            aria-hidden={!mobileDrawerOpen}
+            className={cn(
+              "fixed inset-0 z-50 flex lg:hidden transition-opacity duration-200 motion-reduce:transition-none",
+              mobileDrawerOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+            )}
+          >
+            <button
+              type="button"
+              aria-label="Close navigation menu"
+              tabIndex={mobileDrawerOpen ? 0 : -1}
+              className="absolute inset-0 bg-background/75 backdrop-blur-sm"
+              onClick={() => setMobileDrawerOpen(false)}
+            />
+            <div
+              ref={mobileDrawerRef}
+              role="dialog"
+              aria-modal={mobileDrawerOpen}
+              aria-label="Navigation menu"
+              className={cn(
+                "relative z-10 h-full w-[280px] max-w-[85vw] shadow-2xl transition-transform duration-200 ease-in-out motion-reduce:transition-none",
+                mobileDrawerOpen ? "translate-x-0" : "-translate-x-full",
+              )}
+            >
+              <Suspense fallback={null}>
                 <NavigationSidebar
                   isCollapsed={false}
-                  isMobile={true}
+                  isMobile
+                  isOpen={mobileDrawerOpen}
                   onCloseMobile={() => setMobileDrawerOpen(false)}
                   onToggleCollapse={() => {}}
                   onOpenSearch={() => {
@@ -183,46 +298,12 @@ export function AppShell({ children }: AppShellProps) {
                     setNewNotebookOpen(true);
                   }}
                 />
-              </motion.div>
+              </Suspense>
             </div>
-          )}
-        </AnimatePresence>
+          </div>
       )}
 
-      {/* ─── 3. Main Application Stage ───────────────────────────────── */}
-      <div
-        className={cn(
-          "flex-1 flex flex-col min-w-0 transition-all duration-150 ease-out",
-          !isMobile && !isDashboardStandalone && (isCollapsed ? "lg:pl-[68px]" : "lg:pl-[240px]"),
-          isEdgeToEdgeWorkspace && "h-screen max-h-screen overflow-hidden",
-        )}
-      >
-        {/* Top Navigation: compact DashboardHeader on `/`, WorkspaceHeader elsewhere */}
-        {isDashboardStandalone ? (
-          <DashboardHeader onOpenSearch={() => setSearchModalOpen(true)} />
-        ) : (
-          !isEdgeToEdgeWorkspace && (
-            <WorkspaceHeader
-              onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
-              onOpenSearch={() => setSearchModalOpen(true)}
-            />
-          )
-        )}
-
-        {/* Dynamic Route Content */}
-        <main
-          className={cn(
-            "flex-1 min-h-0",
-            isEdgeToEdgeWorkspace
-              ? "p-0 overflow-hidden flex flex-col h-full"
-              : "p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full",
-          )}
-        >
-          {children}
-        </main>
-      </div>
-
-      {/* ─── 4. Global Search Modal (Ctrl+K / Cmd+K) ─────────────────── */}
+      {/* ─── Global Search Modal (Ctrl+K / Cmd+K) ────────────────────── */}
       <Dialog
         open={searchModalOpen}
         onOpenChange={setSearchModalOpen}
@@ -235,7 +316,7 @@ export function AppShell({ children }: AppShellProps) {
         </div>
       </Dialog>
 
-      {/* ─── 5. Quick Create Course Modal ────────────────────────────── */}
+      {/* ─── Quick Create Course Modal ───────────────────────────────── */}
       <Dialog
         open={newNotebookOpen}
         onOpenChange={setNewNotebookOpen}

@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { useAuth } from "@/features/auth/AuthContext";
 import {
   createChatWorkspace,
@@ -31,6 +32,7 @@ export interface NavigationSidebarProps {
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   isMobile?: boolean;
+  isOpen?: boolean;
   onCloseMobile?: () => void;
   onOpenSearch: () => void;
   onOpenNewNotebook: () => void;
@@ -49,8 +51,10 @@ export function NavigationSidebar({
   isCollapsed,
   onToggleCollapse,
   isMobile = false,
+  isOpen = true,
   onCloseMobile,
   onOpenSearch,
+  onOpenNewNotebook,
 }: NavigationSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -63,7 +67,7 @@ export function NavigationSidebar({
 
   // Fetch recent chats across authenticated user workspaces
   useEffect(() => {
-    if (isAuthenticated) {
+    if (isAuthenticated && (!isMobile || isOpen)) {
       setRecentLoading(true);
       listRecentChats()
         .then((data) => setRecentChats(data.slice(0, 5)))
@@ -72,7 +76,7 @@ export function NavigationSidebar({
     } else {
       setRecentChats([]);
     }
-  }, [isAuthenticated, location.pathname]);
+  }, [isAuthenticated, isMobile, isOpen, location.pathname]);
 
   const handleCreateNewChat = async () => {
     if (creatingChat) return;
@@ -98,6 +102,13 @@ export function NavigationSidebar({
       to: "/",
       icon: MessageSquare,
       matchPrefix: "/",
+    },
+    {
+      id: "notebooks",
+      label: "Notebooks",
+      to: "/notebooks",
+      icon: BookOpen,
+      matchPrefix: "/notebooks",
     },
   ];
 
@@ -133,7 +144,7 @@ export function NavigationSidebar({
 
   const isRouteActive = (item: NavItemDef) => {
     if (item.id === "workspace") {
-      return location.pathname === "/" || location.pathname.startsWith("/notebooks");
+      return location.pathname === "/";
     }
     return location.pathname.startsWith(item.to);
   };
@@ -141,7 +152,7 @@ export function NavigationSidebar({
   return (
     <aside
       className={cn(
-        "flex flex-col h-full glass-panel border-r border-border/70 select-none transition-all duration-200 ease-out",
+        "flex flex-col h-full glass-panel border-r border-border/70 select-none transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none [&_button:focus-visible]:outline-none [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-primary [&_a:focus-visible]:outline-none [&_a:focus-visible]:ring-2 [&_a:focus-visible]:ring-primary",
         isCollapsed && !isMobile ? "w-[68px]" : "w-[240px]",
       )}
     >
@@ -226,6 +237,16 @@ export function NavigationSidebar({
                 </IconButton>
               </Tooltip>
             )}
+            <Tooltip content="Create notebook" placement="right">
+              <IconButton
+                aria-label="Create notebook"
+                variant="outline"
+                size="default"
+                onClick={onOpenNewNotebook}
+              >
+                <Plus size={15} />
+              </IconButton>
+            </Tooltip>
           </div>
         ) : (
           <div className="space-y-1.5">
@@ -255,6 +276,16 @@ export function NavigationSidebar({
                 <span>{creatingChat ? "Creating..." : "New Chat"}</span>
               </Button>
             )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenNewNotebook}
+              className="w-full h-8 justify-start px-3 text-xs font-semibold gap-2"
+            >
+              <BookOpen size={14} />
+              <span>New Notebook</span>
+            </Button>
           </div>
         )}
       </div>
@@ -435,6 +466,7 @@ export function NavigationSidebar({
       <div className="p-3 border-t border-border/60 shrink-0 bg-muted/20">
         {isCollapsed && !isMobile ? (
           <div className="flex flex-col items-center gap-2">
+            <ThemeToggle />
             <Tooltip content={user?.email || "Guest Scholar"} placement="right">
               <div className="h-8 w-8 rounded-full bg-primary/15 text-primary border border-primary/30 flex items-center justify-center text-xs font-bold">
                 {userInitials}
@@ -493,6 +525,8 @@ export function NavigationSidebar({
                 </div>
               </div>
             </div>
+
+            <ThemeToggle />
 
             {isAuthenticated ? (
               <Tooltip content="Log out" placement="top">

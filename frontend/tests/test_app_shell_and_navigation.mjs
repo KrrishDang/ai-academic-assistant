@@ -1,19 +1,29 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
+import {
+  NAVIGATION_LAYOUT_STORAGE_KEY,
+  normalizeNavigationLayout,
+  readNavigationLayout,
+  writeNavigationLayout,
+} from "../src/features/preferences/navigationLayoutPreference.ts";
 
 test("AppShell Navigation: Route-Aware Matching Logic", async (t) => {
   const isRouteActive = (routePath, targetItem) => {
     if (targetItem.id === "workspace") {
-      return routePath === "/" || routePath.startsWith("/notebooks");
+      return routePath === "/";
     }
     return routePath.startsWith(targetItem.to);
   };
 
-  await t.test("Workspace is active on root '/' and '/notebooks'", () => {
+  await t.test("New Chat and Notebooks are active on their own routes", () => {
     const workspaceDef = { id: "workspace", to: "/notebooks" };
     assert.equal(isRouteActive("/", workspaceDef), true);
-    assert.equal(isRouteActive("/notebooks", workspaceDef), true);
-    assert.equal(isRouteActive("/notebooks/nb-123", workspaceDef), true);
+    assert.equal(isRouteActive("/notebooks", workspaceDef), false);
+    assert.equal(isRouteActive("/notebooks/nb-123", workspaceDef), false);
+    const notebooksDef = { id: "notebooks", to: "/notebooks" };
+    assert.equal(isRouteActive("/notebooks", notebooksDef), true);
+    assert.equal(isRouteActive("/notebooks/nb-123", notebooksDef), true);
     assert.equal(isRouteActive("/settings", workspaceDef), false);
   });
 
@@ -93,28 +103,20 @@ test("AppShell Navigation: User Profile & Initials Generation", async (t) => {
   });
 });
 
-test("AppShell Responsive Layout: Dimensions and Padding Contract", async (t) => {
-  const sidebarWidths = {
-    expanded: 240,
-    collapsed: 68,
-    mobileDrawer: 260,
-  };
+test("AppShell Responsive Layout: Desktop sidebar and compact drawer contracts", async (t) => {
+  const shell = await readFile(new URL("../src/components/layout/AppShell.tsx", import.meta.url), "utf8");
+  const header = await readFile(new URL("../src/components/layout/DashboardHeader.tsx", import.meta.url), "utf8");
 
-  await t.test("Sidebar widths adhere to 8px grid", () => {
-    assert.equal(sidebarWidths.expanded % 8, 0);
-    assert.equal(sidebarWidths.collapsed % 4, 0);
-    assert.equal(sidebarWidths.mobileDrawer % 4, 0);
+  await t.test("Desktop sidebar widths follow the existing expanded and collapsed sizes", () => {
+    assert.match(shell, /sidebarCollapsed \? 68 : 240/);
+    assert.match(shell, /showSidebar \? "flex-row" : "flex-col"/);
   });
 
-  await t.test("Content offset matches sidebar expansion state on desktop", () => {
-    const getContentPadding = (isMobile, isCollapsed) => {
-      if (isMobile) return "pl-0";
-      return isCollapsed ? "lg:pl-[68px]" : "lg:pl-[240px]";
-    };
-
-    assert.equal(getContentPadding(false, false), "lg:pl-[240px]");
-    assert.equal(getContentPadding(false, true), "lg:pl-[68px]");
-    assert.equal(getContentPadding(true, false), "pl-0");
+  await t.test("Tablet and mobile top navigation expose the navigation drawer", () => {
+    assert.match(shell, /viewportWidth < 1024/);
+    assert.match(shell, /viewportWidth < 768/);
+    assert.match(header, /lg:hidden/);
+    assert.match(shell, /aria-modal=\{mobileDrawerOpen\}/);
   });
 });
 
@@ -138,4 +140,55 @@ test("AppShell Keyboard Navigation: Shortcut Detection Contract", async (t) => {
     assert.equal(isSidebarToggleShortcut({ metaKey: true, key: "B" }), true);
     assert.equal(isSidebarToggleShortcut({ ctrlKey: true, key: "x" }), false);
   });
+});
+
+test("Application shell supports both desktop navigation layouts and a mobile drawer", async () => {
+  const shell = await readFile(new URL("../src/components/layout/AppShell.tsx", import.meta.url), "utf8");
+  const header = await readFile(new URL("../src/components/layout/DashboardHeader.tsx", import.meta.url), "utf8");
+  const sidebar = await readFile(new URL("../src/components/layout/NavigationSidebar.tsx", import.meta.url), "utf8");
+  assert.match(shell, /navigationLayout === "sidebar"/);
+  assert.match(shell, /mobileDrawerOpen/);
+  assert.match(shell, /motion-reduce:transition-none/);
+  assert.match(shell, /<DashboardHeader[\s\S]*onNewChat/);
+  assert.match(shell, /<NavigationSidebar/);
+  assert.match(shell, /aria-label="Close navigation menu"[\s\S]*tabIndex=\{mobileDrawerOpen \? 0 : -1\}/);
+  assert.match(header, /onOpenMobileNavigation/);
+  assert.match(sidebar, /ThemeToggle/);
+  assert.match(sidebar, /onOpenNewNotebook/);
+  assert.match(sidebar, /label: "Notebooks"/);
+  assert.match(header, /to="\/notebooks"/);
+  assert.match(header, /New Chat/);
+  assert.match(header, /Settings/);
+  assert.match(header, /logout\(\)/);
+});
+
+test("Navigation layout preference safely persists its versioned values", () => {
+  const values = new Map();
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+
+  assert.equal(NAVIGATION_LAYOUT_STORAGE_KEY, "ai-academic-assistant:preferences:navigation-layout:v1");
+  assert.equal(normalizeNavigationLayout("sidebar"), "sidebar");
+  assert.equal(normalizeNavigationLayout("top-bar"), "top-bar");
+  assert.equal(normalizeNavigationLayout("invalid"), "top-bar");
+  assert.equal(readNavigationLayout(storage), "top-bar");
+  writeNavigationLayout("sidebar", storage);
+  assert.equal(readNavigationLayout(storage), "sidebar");
+  assert.equal(readNavigationLayout(storage), "sidebar", "a fresh shell initialization sees the saved value");
+  assert.equal(readNavigationLayout({ getItem: () => "stale-value" }), "top-bar");
+  assert.equal(readNavigationLayout({ getItem: () => { throw new Error("blocked"); } }), "top-bar");
+  assert.equal(readNavigationLayout(), "top-bar", "server-side or unavailable storage falls back to Top Bar");
+  assert.doesNotThrow(() => writeNavigationLayout("sidebar", { getItem: () => null, setItem: () => { throw new Error("blocked"); } }));
+});
+
+test("Settings offers accessible Top Bar and Sidebar preference previews", async () => {
+  const settings = await readFile(new URL("../src/pages/SettingsPage.tsx", import.meta.url), "utf8");
+  assert.match(settings, /Navigation Layout/);
+  assert.match(settings, /Top Bar/);
+  assert.match(settings, /Sidebar/);
+  assert.match(settings, /const selected = navigationLayout === layout/);
+  assert.match(settings, /aria-pressed=\{selected\}/);
+  assert.match(settings, /setNavigationLayout\(layout\)/);
 });

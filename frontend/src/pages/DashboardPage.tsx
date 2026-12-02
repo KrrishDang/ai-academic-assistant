@@ -165,7 +165,7 @@ export function DashboardPage() {
   return (
     <div
       aria-label="AI Academic Assistant Dashboard"
-      className="space-y-6 pb-12 pt-2 max-w-6xl mx-auto relative z-10"
+      className="space-y-6 pb-12 pt-2 max-w-7xl mx-auto relative z-10"
     >
       {/* ── Single Primary Header: Recent Notebooks + New Chat ─────── */}
       <section aria-labelledby="recent-notebooks-heading" className="space-y-6">
@@ -294,7 +294,7 @@ export function DashboardPage() {
             />
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className={`grid grid-cols-1 sm:grid-cols-2 ${sortedNotebooks.length === 1 ? "lg:grid-cols-2" : "lg:grid-cols-3"} gap-4`}>
             {sortedNotebooks.map((notebook) => (
               <NotebookCard
                 key={notebook.id}
@@ -304,8 +304,32 @@ export function DashboardPage() {
                 onDelete={(item) => setDeletingNotebook(item)}
               />
             ))}
+            {sortedNotebooks.length === 1 && (
+              <aside className="min-h-48 rounded-2xl border border-dashed border-border/70 bg-card/35 p-5 flex flex-col justify-between gap-5">
+                <div>
+                  <span className="mb-3 flex size-9 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+                    <Plus className="size-4" aria-hidden="true" />
+                  </span>
+                  <h2 className="text-sm font-bold text-foreground">Start another study session</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Create a fresh chat workspace for another topic or course.</p>
+                </div>
+                <Button variant="outline" size="sm" onClick={handleNewChat} disabled={creatingChat} className="self-start rounded-lg">
+                  <Plus size={14} aria-hidden="true" /> New Chat
+                </Button>
+              </aside>
+            )}
           </div>
         )}
+      </section>
+
+      <section aria-label="Workspace overview" className="flex items-center gap-3 rounded-2xl border border-border/60 bg-card/45 px-4 py-3 sm:px-5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-primary/20 bg-primary/10 text-primary">
+          <BookOpen className="size-4" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-sm font-bold text-foreground">Your academic workspace</h2>
+          <p className="text-xs text-muted-foreground">Continue a notebook or start a grounded conversation with your course materials.</p>
+        </div>
       </section>
 
       {/* Edit Notebook Modal */}

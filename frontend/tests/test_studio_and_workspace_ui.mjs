@@ -80,7 +80,7 @@ test("Study Studio Layout, Top-Left Collapse, and Non-Auto-Open Contract", async
         `${handlerName} must NOT auto-open generated material`,
       );
       assert.ok(
-        fnMatch[0].includes("setReadyMaterialIds"),
+        fnMatch[0].includes("recordGeneratedMaterial(generated)"),
         `${handlerName} must mark generated material as ready`,
       );
     }
@@ -242,13 +242,20 @@ test("Workspace UX Refinement: Tooltips, Modal Grounding, and Filter Chips", asy
     assert.ok(!studioCode.includes("useState<string>(\"all\")"), "Sidebar selectedSourceId state must be removed");
     assert.ok(!studioCode.includes('const categories = ["All"'), "All filter chip must be removed");
     assert.ok(
-      studioCode.includes('useState<string>("Notes & Summaries")'),
-      "Initial category must default validly to Notes & Summaries",
+      studioCode.includes('useState<StudioDirectorySelection>("home")'),
+      "Study Studio must open on the parent-category directory",
     );
     assert.ok(
-      studioCode.includes('const categories = ["Notes & Summaries", "Exams & Tests", "Concept Breakdown", "Saved"]'),
-      "Category chips must exclude All and keep Saved",
+      studioCode.includes('aria-pressed={selectedCategory === "Saved"}') && studioCode.includes("Saved outputs (${materials.length})"),
+      "Saved outputs must remain separately accessible without hiding tools behind category filters",
     );
+  });
+
+  await t.test("Study Studio moves focus into mode views and restores the selected category", () => {
+    assert.ok(studioCode.includes("modeHeadingRef.current?.focus()"));
+    assert.ok(studioCode.includes("categoryButtonRefs.current.get(returnCategory)?.focus()"));
+    assert.ok(studioCode.includes("ref={modeHeadingRef}") && studioCode.includes("tabIndex={-1}"));
+    assert.ok(studioCode.includes("ref={(element) => {") && studioCode.includes("categoryButtonRefs.current.set(name, element)"));
   });
 
   await t.test("Source Grounding lives inside content creation modals with honest backend payloads", () => {

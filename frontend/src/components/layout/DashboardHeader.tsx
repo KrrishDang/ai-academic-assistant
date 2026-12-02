@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Search, Settings, Sparkles, LogOut, User, ChevronDown } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Search, Settings, Sparkles, LogOut, User, ChevronDown, BookOpen, Plus, Menu } from "lucide-react";
 import { IconButton } from "@/components/ui/icon-button";
+import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useAuth } from "@/features/auth/AuthContext";
@@ -9,16 +10,18 @@ import { cn } from "@/lib/utils";
 
 export interface DashboardHeaderProps {
   onOpenSearch: () => void;
+  onOpenMobileNavigation: () => void;
+  onNewChat: () => void;
+  onNewNotebook: () => void;
   className?: string;
 }
 
 /**
- * Compact horizontal navigation header for the standalone Dashboard view (`/`).
- * Preserves AI Academic Assistant branding, global search, theme toggle, settings,
- * and authenticated user profile controls without a persistent sidebar.
+ * Shared compact application navigation for every authenticated route.
  */
-export function DashboardHeader({ onOpenSearch, className }: DashboardHeaderProps) {
+export function DashboardHeader({ onOpenSearch, onOpenMobileNavigation, onNewChat, onNewNotebook, className }: DashboardHeaderProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, logout } = useAuth();
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -70,7 +73,7 @@ export function DashboardHeader({ onOpenSearch, className }: DashboardHeaderProp
         className,
       )}
     >
-      <div className="max-w-7xl mx-auto w-full h-14 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3">
+      <div className="w-full h-14 px-3 sm:px-5 lg:px-7 flex items-center justify-between gap-2 sm:gap-3">
         {/* Left: AI Academic Assistant logo & branding */}
         <Link
           to="/"
@@ -85,8 +88,36 @@ export function DashboardHeader({ onOpenSearch, className }: DashboardHeaderProp
           </span>
         </Link>
 
+        <div className="lg:hidden shrink-0">
+          <Tooltip content="Open navigation menu" placement="bottom">
+            <IconButton
+              aria-label="Open navigation menu"
+              aria-haspopup="dialog"
+              variant="ghost"
+              size="sm"
+              onClick={onOpenMobileNavigation}
+            >
+              <Menu size={18} aria-hidden="true" />
+            </IconButton>
+          </Tooltip>
+        </div>
+
+        <nav aria-label="Primary navigation" className="hidden lg:flex items-center gap-1 shrink-0">
+          <Link to="/notebooks" className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-semibold text-muted-foreground hover:text-foreground hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <BookOpen size={15} aria-hidden="true" /> Notebooks
+          </Link>
+          <Button type="button" variant="outline" size="sm" onClick={onNewNotebook} className="h-8 gap-1.5 rounded-lg">
+            <Plus size={14} aria-hidden="true" /> New Notebook
+          </Button>
+          {location.pathname !== "/" && (
+            <Button type="button" variant="lime" size="sm" onClick={onNewChat} className="h-8 gap-1.5 rounded-lg">
+              <Sparkles size={14} aria-hidden="true" /> New Chat
+            </Button>
+          )}
+        </nav>
+
         {/* Right: Search, Theme Toggle, Settings, and User Profile */}
-        <div className="flex items-center gap-0.5 sm:gap-2.5 shrink-0">
+        <div className="hidden lg:flex items-center gap-0.5 sm:gap-2.5 shrink-0">
           <Tooltip content="Search (Ctrl+K)">
             <button
               type="button"
@@ -102,17 +133,6 @@ export function DashboardHeader({ onOpenSearch, className }: DashboardHeaderProp
             </button>
           </Tooltip>
 
-          <div className="sm:hidden">
-            <IconButton
-              aria-label="Search"
-              variant="ghost"
-              size="sm"
-              onClick={onOpenSearch}
-            >
-              <Search size={16} />
-            </IconButton>
-          </div>
-
           <ThemeToggle />
 
           <Tooltip content="Settings">
@@ -126,17 +146,6 @@ export function DashboardHeader({ onOpenSearch, className }: DashboardHeaderProp
               <span className="hidden md:inline">Settings</span>
             </button>
           </Tooltip>
-
-          <div className="sm:hidden">
-            <IconButton
-              aria-label="Settings"
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate("/settings")}
-            >
-              <Settings size={16} />
-            </IconButton>
-          </div>
 
           {/* Profile Avatar & Popover Menu */}
           <div ref={profileRef} className="relative pl-1 border-l border-border/50">

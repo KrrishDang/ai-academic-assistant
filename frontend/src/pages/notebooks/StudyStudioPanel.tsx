@@ -46,6 +46,12 @@ import {
   type GenerationEvent,
   type GenerationPayload,
 } from "@/lib/api";
+import {
+  findLatestMaterialForType,
+  isCurrentSavedOutputRequest,
+  mergeSavedMaterial,
+  nextSavedOutputRequestVersion,
+} from "@/features/studio/savedOutputs.mjs";
 import { parseMCQResponse, parseVivaResponse } from "@/lib/jsonParser";
 import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
@@ -76,11 +82,14 @@ export interface StudyStudioPanelProps {
   onSourceClick?: (sourceId: string) => void;
 }
 
+export type StudioCategory = "Notes & Reports" | "Exam Preparation" | "Learning & Revision";
+type StudioDirectorySelection = "home" | "Saved" | StudioCategory;
+
 export interface StudioToolDef {
   id: string;
   name: string;
   shortName: string;
-  category: "Notes & Summaries" | "Exams & Tests" | "Concept Breakdown";
+  category: StudioCategory;
   description: string;
   badge: string;
   icon: React.ElementType;
@@ -89,12 +98,18 @@ export interface StudioToolDef {
   materialType?: "study_guide" | "flashcards" | "exam_paper";
 }
 
+const STUDIO_CATEGORIES: { name: StudioCategory; icon: React.ElementType }[] = [
+  { name: "Notes & Reports", icon: FileText },
+  { name: "Exam Preparation", icon: CheckSquare },
+  { name: "Learning & Revision", icon: Layers },
+];
+
 const STUDIO_TOOLS: StudioToolDef[] = [
   {
     id: "guide-modal",
     name: "Interactive Report",
     shortName: "Report",
-    category: "Notes & Summaries",
+    category: "Notes & Reports",
     description: "Multi-chapter structured study report with table of contents saved to this workspace.",
     badge: "Saved",
     icon: BookMarked,
@@ -105,7 +120,7 @@ const STUDIO_TOOLS: StudioToolDef[] = [
     id: "cards-modal",
     name: "Flashcards Deck",
     shortName: "Flashcards",
-    category: "Concept Breakdown",
+    category: "Learning & Revision",
     description: "Configurable active-recall flip cards with grading progress and AI explanations.",
     badge: "Saved",
     icon: Layers,
@@ -116,7 +131,7 @@ const STUDIO_TOOLS: StudioToolDef[] = [
     id: "exam-modal",
     name: "Exam Simulator",
     shortName: "Exam",
-    category: "Exams & Tests",
+    category: "Exam Preparation",
     description: "University exam paper with 5-mark and 10-mark questions and scoring criteria.",
     badge: "Saved",
     icon: FileQuestion,
@@ -127,7 +142,7 @@ const STUDIO_TOOLS: StudioToolDef[] = [
     id: "notes",
     name: "Comprehensive Notes",
     shortName: "Notes",
-    category: "Notes & Summaries",
+    category: "Notes & Reports",
     description: "Synthesizes selected sources into key concepts, formulas, and definitions.",
     badge: "Quick",
     icon: FileText,
@@ -137,7 +152,7 @@ const STUDIO_TOOLS: StudioToolDef[] = [
     id: "summary",
     name: "Executive Summary",
     shortName: "Summary",
-    category: "Notes & Summaries",
+    category: "Notes & Reports",
     description: "High-level overview of core themes and key academic conclusions.",
     badge: "Quick",
     icon: BookOpen,
@@ -147,7 +162,7 @@ const STUDIO_TOOLS: StudioToolDef[] = [
     id: "mcqs",
     name: "MCQ Quiz",
     shortName: "MCQ Quiz",
-    category: "Exams & Tests",
+    category: "Exam Preparation",
     description: "Interactive multiple choice quiz with explanations and score tracking.",
     badge: "Interactive",
     icon: CheckSquare,
@@ -157,7 +172,7 @@ const STUDIO_TOOLS: StudioToolDef[] = [
     id: "viva",
     name: "Viva Prep",
     shortName: "Viva",
-    category: "Exams & Tests",
+    category: "Exam Preparation",
     description: "Oral exam simulator with professor questions and model responses.",
     badge: "Oral",
     icon: HelpCircle,
@@ -167,7 +182,7 @@ const STUDIO_TOOLS: StudioToolDef[] = [
     id: "5-mark",
     name: "5-Mark Answer",
     shortName: "5-Mark",
-    category: "Exams & Tests",
+    category: "Exam Preparation",
     description: "Concise short-form exam response (150–200 words) with key terms.",
     badge: "Short",
     icon: Award,
@@ -177,7 +192,7 @@ const STUDIO_TOOLS: StudioToolDef[] = [
     id: "10-mark",
     name: "10-Mark Answer",
     shortName: "10-Mark",
-    category: "Exams & Tests",
+    category: "Exam Preparation",
     description: "In-depth essay response (400–500 words) with structured sections.",
     badge: "Essay",
     icon: Award,
@@ -187,7 +202,7 @@ const STUDIO_TOOLS: StudioToolDef[] = [
     id: "explain",
     name: "Explain Simply",
     shortName: "Explain",
-    category: "Concept Breakdown",
+    category: "Learning & Revision",
     description: "Breaks down complex topics using intuitive analogies and clear steps.",
     badge: "Intuitive",
     icon: Smile,
@@ -228,7 +243,13 @@ export function StudyStudioPanel({
   const [readyMaterialIds, setReadyMaterialIds] = useState<string[]>([]);
 
   // Category Filter & Quick Tool Streaming State
-  const [selectedCategory, setSelectedCategory] = useState<string>("Notes & Summaries");
+  const [selectedCategory, setSelectedCategory] = useState<StudioDirectorySelection>("home");
+  const categoryButtonRefs = useRef(new Map<StudioCategory, HTMLButtonElement>());
+  const modeHeadingRef = useRef<HTMLHeadingElement>(null);
+  const savedOutputsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const savedOutputsToggleRef = useRef<HTMLButtonElement>(null);
+  const returnFocusCategoryRef = useRef<StudioCategory | null>(null);
+  const hasMountedCategoryFocusRef = useRef(false);
   const [activeTool, setActiveTool] = useState<StudioToolDef | null>(null);
   const [pendingQuickTool, setPendingQuickTool] = useState<StudioToolDef | null>(null);
   const [lastQuickRun, setLastQuickRun] = useState<{
@@ -263,6 +284,7 @@ export function StudyStudioPanel({
   const [materialToDelete, setMaterialToDelete] = useState<StudyMaterialResponse | null>(null);
   const [deletingMaterial, setDeletingMaterial] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const savedOutputRequestVersionRef = useRef(0);
 
   // Generation statuses for saved artifacts
   const [isGeneratingGuide, setIsGeneratingGuide] = useState(false);
@@ -273,22 +295,51 @@ export function StudyStudioPanel({
   const [examError, setExamError] = useState<string | null>(null);
 
   const fetchMaterials = useCallback(async () => {
+    const requestVersion = (savedOutputRequestVersionRef.current = nextSavedOutputRequestVersion(
+      savedOutputRequestVersionRef.current,
+    ));
     setLoadingMaterials(true);
     setMaterialsError(null);
     try {
       const data = await listNotebookStudyMaterials(notebookId);
-      setMaterials(data);
+      if (isCurrentSavedOutputRequest(requestVersion, savedOutputRequestVersionRef.current)) {
+        setMaterials(data);
+      }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to load study materials.";
-      setMaterialsError(msg);
+      if (isCurrentSavedOutputRequest(requestVersion, savedOutputRequestVersionRef.current)) {
+        const msg = err instanceof Error ? err.message : "Failed to load study materials.";
+        setMaterialsError(msg);
+      }
     } finally {
-      setLoadingMaterials(false);
+      if (isCurrentSavedOutputRequest(requestVersion, savedOutputRequestVersionRef.current)) {
+        setLoadingMaterials(false);
+      }
     }
   }, [notebookId]);
 
   useEffect(() => {
     fetchMaterials();
   }, [fetchMaterials]);
+
+  useEffect(() => {
+    if (!hasMountedCategoryFocusRef.current) {
+      hasMountedCategoryFocusRef.current = true;
+      return;
+    }
+    if (selectedCategory === "home") {
+      const returnCategory = returnFocusCategoryRef.current;
+      if (returnCategory) {
+        categoryButtonRefs.current.get(returnCategory)?.focus();
+        returnFocusCategoryRef.current = null;
+      } else {
+        savedOutputsToggleRef.current?.focus();
+      }
+    } else if (selectedCategory === "Saved") {
+      savedOutputsHeadingRef.current?.focus();
+    } else {
+      modeHeadingRef.current?.focus();
+    }
+  }, [selectedCategory]);
 
   // Reset flashcard viewer progress only when switching to a different saved material
   useEffect(() => {
@@ -382,14 +433,22 @@ export function StudyStudioPanel({
   };
 
   // Saved Artifact Generators: complete WITHOUT auto-opening the output!
+  const recordGeneratedMaterial = (generated: StudyMaterialResponse) => {
+    // Invalidate any older list response so it cannot replace this committed output.
+    savedOutputRequestVersionRef.current = nextSavedOutputRequestVersion(savedOutputRequestVersionRef.current);
+    setMaterialsError(null);
+    setLoadingMaterials(false);
+    setMaterials((prev) => mergeSavedMaterial(prev, generated));
+    setReadyMaterialIds((prev) => [generated.id, ...prev.filter((id) => id !== generated.id)]);
+  };
+
   const handleGenerateGuide = async (payload: { title?: string; focus_topics?: string[] }) => {
     if (isGeneratingGuide) return;
     setIsGeneratingGuide(true);
     setGuideError(null);
     try {
       const generated = await generateStudyGuide(notebookId, payload);
-      setMaterials((prev) => [generated, ...prev]);
-      setReadyMaterialIds((prev) => [generated.id, ...prev]);
+      recordGeneratedMaterial(generated);
       setGuideModalOpen(false);
       toast.success("Study Report Ready", `"${generated.title}" is available in Saved Outputs.`);
     } catch (err: unknown) {
@@ -409,8 +468,7 @@ export function StudyStudioPanel({
         num_cards: payload.num_cards,
         difficulty: payload.difficulty,
       });
-      setMaterials((prev) => [generated, ...prev]);
-      setReadyMaterialIds((prev) => [generated.id, ...prev]);
+      recordGeneratedMaterial(generated);
       setFlashcardsModalOpen(false);
       toast.success("Flashcards Ready", `"${generated.title}" is available in Saved Outputs.`);
     } catch (err: unknown) {
@@ -432,8 +490,7 @@ export function StudyStudioPanel({
     setExamError(null);
     try {
       const generated = await generateExamPaper(notebookId, payload);
-      setMaterials((prev) => [generated, ...prev]);
-      setReadyMaterialIds((prev) => [generated.id, ...prev]);
+      recordGeneratedMaterial(generated);
       setExamModalOpen(false);
       toast.success("Exam Paper Ready", `"${generated.title}" is available in Saved Outputs.`);
     } catch (err: unknown) {
@@ -448,6 +505,22 @@ export function StudyStudioPanel({
     setActiveMaterial(mat);
     setIsExpanded(false);
     setReadyMaterialIds((prev) => prev.filter((id) => id !== mat.id));
+  };
+
+  const handleSelectCategory = (category: StudioCategory) => {
+    returnFocusCategoryRef.current = category;
+    setSelectedCategory(category);
+  };
+
+  const handleCollapsedToolClick = (tool: StudioToolDef) => {
+    setSelectedCategory("home");
+    onToggleCollapse?.();
+    const savedMaterial = findLatestMaterialForType(materials, tool.materialType);
+    if (savedMaterial) {
+      handleOpenMaterial(savedMaterial);
+      return;
+    }
+    runStudioTool(tool);
   };
 
   const handleDeleteConfirm = async () => {
@@ -491,11 +564,12 @@ export function StudyStudioPanel({
   const isStreamingReportTool =
     activeTool !== null && activeTool.id !== "mcqs" && activeTool.id !== "viva";
 
-  const categories = ["Notes & Summaries", "Exams & Tests", "Concept Breakdown", "Saved"];
   const filteredTools =
     selectedCategory === "Saved"
       ? []
-      : STUDIO_TOOLS.filter((t) => t.category === selectedCategory);
+      : selectedCategory === "home"
+        ? []
+        : STUDIO_TOOLS.filter((tool) => tool.category === selectedCategory);
 
   const anyArtifactGenerating = isGeneratingGuide || isGeneratingCards || isGeneratingExam || isGeneratingTool;
 
@@ -637,13 +711,7 @@ export function StudyStudioPanel({
                 <button
                   type="button"
                   aria-label={tool.name}
-                  onClick={() => {
-                    setSelectedCategory(tool.category);
-                    onToggleCollapse?.();
-                    if (!hasSaved) {
-                      runStudioTool(tool);
-                    }
-                  }}
+                  onClick={() => handleCollapsedToolClick(tool)}
                   className={cn(
                     "relative w-9 h-9 rounded-xl border flex items-center justify-center transition-all cursor-pointer shrink-0",
                     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
@@ -1237,23 +1305,30 @@ export function StudyStudioPanel({
         {/* Studio Directory & Saved Outputs */}
         {!activeTool && !activeMaterial && (
           <div className="space-y-4">
-            {/* Category Filter Pills */}
-            <div className="flex flex-wrap items-center gap-1.5 pb-1">
-              {categories.map((cat) => (
-                <button
-                  key={cat}
-                  type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={cn(
-                    "h-6 px-2 rounded-lg text-[10px] font-bold transition-all shrink-0 cursor-pointer",
-                    selectedCategory === cat
-                      ? "bg-primary text-primary-foreground shadow-xs"
-                      : "bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {cat === "Saved" ? `Saved (${materials.length})` : cat}
-                </button>
-              ))}
+            {/* Tool collection and Saved Outputs switch */}
+            <div className="flex items-center justify-between gap-2 pb-1">
+              <h2 className="text-sm font-bold text-foreground">Study tools</h2>
+              <button
+                type="button"
+                aria-pressed={selectedCategory === "Saved"}
+                ref={savedOutputsToggleRef}
+                onClick={() => {
+                  if (selectedCategory === "Saved") {
+                    setSelectedCategory("home");
+                  } else {
+                    if (selectedCategory !== "home") returnFocusCategoryRef.current = selectedCategory;
+                    setSelectedCategory("Saved");
+                  }
+                }}
+                className={cn(
+                  "h-7 px-2.5 rounded-lg text-[10px] font-bold transition-colors motion-reduce:transition-none shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                  selectedCategory === "Saved"
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {selectedCategory === "Saved" ? "Back to study tools" : `Saved outputs (${materials.length})`}
+              </button>
             </div>
 
             {/* Genuine Generation Status Banner */}
@@ -1276,53 +1351,79 @@ export function StudyStudioPanel({
               </div>
             )}
 
-            {/* Studio Tools Responsive Grid */}
-            {selectedCategory !== "Saved" && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2">
-                {filteredTools.map((tool) => {
-                  const Icon = tool.icon;
-                  const hasReady = hasReadyType(tool.materialType);
-
-                  return (
-                    <button
-                      key={tool.id}
-                      type="button"
-                      onClick={() => runStudioTool(tool)}
-                      className="p-2.5 rounded-xl glass-card-interactive text-left group flex flex-col justify-between gap-2 cursor-pointer shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/40"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0 relative">
-                          <Icon className="w-4 h-4" aria-hidden="true" />
-                          {hasReady && (
-                            <span
-                              className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#C6F432]"
-                              aria-label="New output available"
-                            />
-                          )}
-                        </span>
-                        <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0">
-                          {tool.badge}
-                        </Badge>
-                      </div>
-
-                      <div className="min-w-0">
-                        <span className="text-xs font-bold text-foreground group-hover:text-primary transition-colors block truncate">
-                          {tool.name}
-                        </span>
-                        <p className="text-[10px] text-muted-foreground leading-snug line-clamp-2 mt-0.5">
-                          {tool.description}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
+            {/* Study Studio primary directory */}
+            {selectedCategory === "home" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" aria-label="Study Studio categories">
+                {STUDIO_CATEGORIES.map(({ name, icon: Icon }) => (
+                  <button
+                    key={name}
+                    type="button"
+                    ref={(element) => {
+                      if (element) categoryButtonRefs.current.set(name, element);
+                      else categoryButtonRefs.current.delete(name);
+                    }}
+                    onClick={() => handleSelectCategory(name)}
+                    aria-label={name}
+                    className="min-h-20 min-w-0 rounded-xl border border-border/70 bg-card/60 hover:bg-card hover:border-primary/50 p-3 flex items-center gap-3 text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <span className="p-2 rounded-lg bg-primary/10 text-primary shrink-0">
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                    <span className="text-xs font-bold text-foreground">{name}</span>
+                    <ChevronRight className="w-4 h-4 text-muted-foreground ml-auto shrink-0" aria-hidden="true" />
+                  </button>
+                ))}
               </div>
             )}
 
+            {/* Generation modes for the selected parent category */}
+            {selectedCategory !== "home" && selectedCategory !== "Saved" && (
+              <section className="space-y-2" aria-label={`${selectedCategory} generation modes`}>
+                <div className="flex items-center gap-2">
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setSelectedCategory("home")} className="h-7 px-2">
+                    <ArrowLeft className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                    Categories
+                  </Button>
+                  <h3
+                    ref={modeHeadingRef}
+                    tabIndex={-1}
+                    className="text-xs font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+                  >
+                    {selectedCategory}
+                  </h3>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {filteredTools.map((tool) => {
+                    const Icon = tool.icon;
+                    const hasReady = hasReadyType(tool.materialType);
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        onClick={() => runStudioTool(tool)}
+                        aria-label={tool.name}
+                        className="min-h-14 min-w-0 p-2 rounded-xl border border-border/70 bg-card/60 hover:bg-card hover:border-primary/50 text-left flex items-center gap-2 cursor-pointer transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                      >
+                        <span className="p-1.5 rounded-lg bg-primary/10 text-primary shrink-0 relative">
+                          <Icon className="w-4 h-4" aria-hidden="true" />
+                          {hasReady && <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#C6F432]" aria-hidden="true" />}
+                        </span>
+                        <span className="min-w-0 text-[11px] leading-tight font-bold text-foreground truncate">{tool.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             {/* Saved Outputs Section */}
-            <div className={cn("space-y-2", selectedCategory !== "Saved" && "pt-2 border-t border-border/60")}>
+            {selectedCategory === "Saved" && <div className="space-y-2 pt-2 border-t border-border/60">
                 <div className="flex items-center justify-between">
-                  <h3 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                  <h3
+                    ref={savedOutputsHeadingRef}
+                    tabIndex={-1}
+                    className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
+                  >
                     Saved Outputs ({materials.length})
                   </h3>
                 </div>
@@ -1469,7 +1570,7 @@ export function StudyStudioPanel({
                     })}
                   </div>
                 )}
-              </div>
+              </div>}
           </div>
         )}
       </div>

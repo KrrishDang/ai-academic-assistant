@@ -39,7 +39,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { StudyStudioPanel } from "./StudyStudioPanel";
@@ -60,12 +59,12 @@ export function NotebookWorkspacePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Responsive Mobile Tab & Desktop Panel Collapse State
+  // Responsive panel switcher and wide-desktop collapse state
   const [activeTab, setActiveTab] = useState<"sources" | "chat" | "studio">("chat");
   const [sourcesCollapsed, setSourcesCollapsed] = useState(false);
   const [studioCollapsed, setStudioCollapsed] = useState(false);
   const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== "undefined" ? window.innerWidth >= 1024 : true,
+    typeof window !== "undefined" ? window.innerWidth >= 1280 : true,
   );
 
   // Sources & Source Selection State
@@ -98,9 +97,9 @@ export function NotebookWorkspacePage() {
   const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Track viewport breakpoint for desktop collapse vs mobile tabs
+  // Keep two side panels from squeezing the discussion on tablet-sized screens.
   useEffect(() => {
-    const handleResize = () => setIsDesktop(window.innerWidth >= 1024);
+    const handleResize = () => setIsDesktop(window.innerWidth >= 1280);
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
@@ -635,11 +634,12 @@ export function NotebookWorkspacePage() {
         </div>
 
         {/* Mobile Tab Selector (Visible on < lg screens) */}
-        <div className="flex lg:hidden items-center bg-muted/60 p-0.5 rounded-xl border border-border/60 shrink-0">
+        <div role="group" aria-label="Notebook panels" className="flex xl:hidden items-center bg-muted/60 p-0.5 rounded-xl border border-border/60 shrink-0">
           <button
             type="button"
+            aria-pressed={activeTab === "sources"}
             onClick={() => setActiveTab("sources")}
-            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap ${
+            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-colors motion-reduce:transition-none whitespace-nowrap ${
               activeTab === "sources"
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
@@ -649,8 +649,9 @@ export function NotebookWorkspacePage() {
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === "chat"}
             onClick={() => setActiveTab("chat")}
-            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap ${
+            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-colors motion-reduce:transition-none whitespace-nowrap ${
               activeTab === "chat"
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
@@ -660,8 +661,9 @@ export function NotebookWorkspacePage() {
           </button>
           <button
             type="button"
+            aria-pressed={activeTab === "studio"}
             onClick={() => setActiveTab("studio")}
-            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-all whitespace-nowrap ${
+            className={`px-2 py-1 text-[11px] font-semibold rounded-lg transition-colors motion-reduce:transition-none whitespace-nowrap ${
               activeTab === "studio"
                 ? "bg-card text-foreground shadow-xs"
                 : "text-muted-foreground hover:text-foreground"
@@ -672,7 +674,7 @@ export function NotebookWorkspacePage() {
         </div>
 
         {/* Desktop Quick Stats & Theme Toggle */}
-        <div className="hidden lg:flex items-center gap-2.5">
+        <div className="hidden xl:flex items-center gap-2.5">
           <Badge variant="outline" className="text-[10px] py-0.5 px-2 font-medium">
             <FileText className="w-3 h-3 mr-1 text-muted-foreground" />
             {sources.length} {sources.length === 1 ? "source" : "sources"}
@@ -681,7 +683,6 @@ export function NotebookWorkspacePage() {
             <MessageSquare className="w-3 h-3 mr-1 text-muted-foreground" />
             {conversations.length} {conversations.length === 1 ? "chat" : "chats"}
           </Badge>
-          <ThemeToggle />
         </div>
       </header>
 
@@ -708,14 +709,14 @@ export function NotebookWorkspacePage() {
           onCreateConversation={handleCreateChat}
           onDeleteConversation={(conv) => setChatToDelete(conv)}
           isCreatingChat={creatingChat}
-          className={activeTab !== "sources" ? "hidden lg:flex" : "flex"}
+          className={activeTab !== "sources" ? "hidden xl:flex" : "flex"}
         />
 
         {/* ─── CENTER PANEL: Grounded AI Chat (Flex-1) ────────────────────── */}
         <main
           className={cn(
             "flex-1 flex flex-col h-full min-h-0 min-w-0 bg-background overflow-hidden relative",
-            activeTab !== "chat" ? "hidden lg:flex" : "flex",
+            activeTab !== "chat" ? "hidden xl:flex" : "flex",
           )}
         >
           {/* Active Chat Header */}
@@ -1011,9 +1012,10 @@ export function NotebookWorkspacePage() {
         {/* ─── RIGHT PANEL: Collapsible Study Studio ──────────────────────── */}
         <aside
           className={cn(
-            "shrink-0 border-l border-border/80 flex flex-col h-full min-h-0 overflow-hidden transition-[width] duration-200 ease-out",
-            isDesktop && studioCollapsed ? "w-14" : "w-full lg:w-80 xl:w-96",
-            activeTab !== "studio" ? "hidden lg:flex" : "flex",
+            "shrink-0 border-l border-border/80 flex flex-col h-full min-h-0 overflow-hidden transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none",
+            isDesktop && studioCollapsed ? "w-14" : "w-full xl:w-80 2xl:w-96",
+            isDesktop && studioCollapsed ? "opacity-95" : "opacity-100",
+            activeTab !== "studio" ? "hidden xl:flex" : "flex",
           )}
         >
           {notebook && (

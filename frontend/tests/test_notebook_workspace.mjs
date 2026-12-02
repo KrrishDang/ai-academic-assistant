@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 
 import {
   MAX_SOURCE_FILE_SIZE,
@@ -175,4 +176,28 @@ test("Source and Notebook Data Contract Integrity", async (t) => {
     assert.equal(matchedSource.id, "src-bbb");
     assert.equal(matchedSource.display_title, citation.display_title);
   });
+});
+
+test("Notebook workspace adapts panel navigation and keeps independent collapses", async () => {
+  const workspace = await readFile(new URL("../src/pages/notebooks/NotebookWorkspacePage.tsx", import.meta.url), "utf8");
+  assert.match(workspace, /window\.innerWidth >= 1280/);
+  assert.match(workspace, /role="group" aria-label="Notebook panels"/);
+  assert.match(workspace, /aria-pressed=\{activeTab === "studio"\}/);
+  assert.match(workspace, /sourcesCollapsed/);
+  assert.match(workspace, /studioCollapsed/);
+  assert.match(workspace, /motion-reduce:transition-none/);
+});
+
+test("Study Studio exposes all implemented tools and a distinct saved outputs view", async () => {
+  const studio = await readFile(new URL("../src/pages/notebooks/StudyStudioPanel.tsx", import.meta.url), "utf8");
+  for (const name of [
+    "Interactive Report", "Flashcards Deck", "Exam Simulator", "Comprehensive Notes",
+    "Executive Summary", "MCQ Quiz", "Viva Prep", "5-Mark Answer", "10-Mark Answer", "Explain Simply",
+  ]) assert.ok(studio.includes(`name: "${name}"`), `Missing implemented tool: ${name}`);
+  assert.match(studio, /const filteredTools =\s*selectedCategory === "Saved"[\s\S]*?STUDIO_TOOLS\.filter\(\(tool\) => tool\.category === selectedCategory\)/);
+  assert.match(studio, /Saved Outputs \(/);
+  const directoryStart = studio.indexOf("{/* Study Studio primary directory */}");
+  const savedOutputsStart = studio.indexOf("{/* Saved Outputs Section */}");
+  assert.ok(directoryStart >= 0 && savedOutputsStart > directoryStart, "Primary directory and Saved Outputs sections must remain distinct");
+  assert.doesNotMatch(studio.slice(directoryStart, savedOutputsStart), /tool\.description|tool\.badge/);
 });

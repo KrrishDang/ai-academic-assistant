@@ -136,7 +136,7 @@ export function SourcesRail({
       <aside
         aria-label="Collapsed sources rail"
         className={cn(
-          "w-14 shrink-0 border-r border-border/70 flex flex-col items-center py-3 gap-2.5 glass-panel-subtle transition-[width] duration-200 ease-out",
+          "w-14 shrink-0 border-r border-border/70 flex flex-col items-center py-3 gap-2.5 glass-panel-subtle transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none opacity-95",
           className,
         )}
         onDragOver={handleDragOver}
@@ -217,7 +217,7 @@ export function SourcesRail({
     <aside
       aria-label="Sources panel"
       className={cn(
-        "w-full lg:w-72 xl:w-80 shrink-0 border-r border-border/70 flex flex-col glass-panel-subtle overflow-hidden transition-[width] duration-200 ease-out",
+        "w-full xl:w-80 2xl:w-80 shrink-0 border-r border-border/70 flex flex-col glass-panel-subtle overflow-hidden transition-[width,opacity] duration-200 ease-out motion-reduce:transition-none opacity-100",
         className,
       )}
       onDragOver={handleDragOver}
