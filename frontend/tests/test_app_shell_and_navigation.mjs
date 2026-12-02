@@ -162,6 +162,20 @@ test("Application shell supports both desktop navigation layouts and a mobile dr
   assert.match(header, /logout\(\)/);
 });
 
+test("Global application header stays above route content across authenticated shell layouts", async () => {
+  const shell = await readFile(new URL("../src/components/layout/AppShell.tsx", import.meta.url), "utf8");
+  const header = await readFile(new URL("../src/components/layout/DashboardHeader.tsx", import.meta.url), "utf8");
+  const topBar = shell.indexOf("<DashboardHeader");
+  const routeContent = shell.indexOf("<main");
+
+  assert.ok(topBar >= 0 && routeContent > topBar, "global Top Bar must render before route content in document order");
+  assert.match(shell, /isEdgeToEdgeWorkspace \? "h-dvh max-h-dvh overflow-hidden" : "min-h-dvh"/);
+  assert.match(shell, /"flex-1 flex flex-col min-w-0 min-h-0"/);
+  assert.match(shell, /"flex-1 min-h-0"/);
+  assert.match(shell, /showSidebar \? "flex-row" : "flex-col"/);
+  assert.match(header, /sticky top-0 z-20 w-full shrink-0/);
+});
+
 test("Navigation layout preference safely persists its versioned values", () => {
   const values = new Map();
   const storage = {

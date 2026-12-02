@@ -182,7 +182,7 @@ function AppShellContent({ children }: AppShellProps) {
     <div
       className={cn(
         "bg-background text-foreground flex overflow-x-hidden selection:bg-[#C6F432]/30 selection:text-[#0B0B0C] dark:selection:text-[#C6F432] relative",
-        isEdgeToEdgeWorkspace ? "h-screen max-h-screen overflow-hidden" : "min-h-screen",
+        isEdgeToEdgeWorkspace ? "h-dvh max-h-dvh overflow-hidden" : "min-h-dvh",
         showSidebar ? "flex-row" : "flex-col",
       )}
     >
@@ -195,7 +195,7 @@ function AppShellContent({ children }: AppShellProps) {
       {isAuthenticatedArea && !isMobile && (
         <div
           aria-hidden={!showSidebar}
-          className="sticky top-0 z-30 h-screen shrink-0 overflow-hidden transition-[width,opacity] duration-200 ease-in-out motion-reduce:transition-none"
+          className="sticky top-0 z-30 h-dvh shrink-0 overflow-hidden transition-[width,opacity] duration-200 ease-in-out motion-reduce:transition-none"
           style={{
             width: showSidebar ? (sidebarCollapsed ? 68 : 240) : 0,
             opacity: showSidebar ? 1 : 0,
@@ -217,7 +217,7 @@ function AppShellContent({ children }: AppShellProps) {
       {/* ─── Main Application Stage ──────────────────────────────────── */}
       <div
         className={cn(
-          "flex-1 flex flex-col min-w-0",
+          "flex-1 flex flex-col min-w-0 min-h-0",
           isEdgeToEdgeWorkspace && "min-h-0 h-full overflow-hidden",
         )}
       >

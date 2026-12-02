@@ -38,6 +38,7 @@ function createComponentHarness(initialMaterials, initiallyCollapsed = true) {
   const previousRefs = new Map();
   const toast = { success() {}, error() {}, info() {}, warning() {} };
   const effectSlots = [];
+  let fetchEffectIndex;
   let pendingEffects = [];
   const focusEvents = [];
   const sameDependencies = (left, right) =>
@@ -48,7 +49,9 @@ function createComponentHarness(initialMaterials, initiallyCollapsed = true) {
       if (!(index in hookValues)) {
         hookValues[index] = stateCursor === 0
           ? initialMaterials
-          : typeof initialValue === "function" ? initialValue() : initialValue;
+          : stateCursor === 1
+            ? false
+            : typeof initialValue === "function" ? initialValue() : initialValue;
       }
       stateCursor += 1;
       return [hookValues[index], (nextValue) => {
@@ -63,7 +66,8 @@ function createComponentHarness(initialMaterials, initiallyCollapsed = true) {
     useEffect(callback, dependencies) {
       const index = hookCursor++;
       const previous = effectSlots[index];
-      if (!previous || !sameDependencies(previous.dependencies, dependencies)) pendingEffects.push(callback);
+      if (fetchEffectIndex === undefined) fetchEffectIndex = index;
+      if (!previous || !sameDependencies(previous.dependencies, dependencies)) pendingEffects.push({ index, callback });
       effectSlots[index] = { dependencies, callback };
     },
     useCallback(callback, dependencies) {
@@ -85,7 +89,9 @@ function createComponentHarness(initialMaterials, initiallyCollapsed = true) {
       else if (ref && typeof ref === "object") ref.current = null;
     }
     for (const [ref, element] of nextRefs) {
-      const focusName = typeof element.props.children === "string"
+      const focusName = element.type === "h3"
+        ? "heading:" + textContent(element.props.children)
+        : typeof element.props.children === "string"
         ? element.props.children
         : element.props["aria-label"] || String(element.type);
       const node = { focus: () => focusEvents.push(focusName) };
@@ -108,7 +114,9 @@ function createComponentHarness(initialMaterials, initiallyCollapsed = true) {
       attachRefs(tree);
       const effects = pendingEffects;
       pendingEffects = [];
-      effects.forEach((effect) => effect());
+      effects.forEach(({ index, callback }) => {
+        if (index !== fetchEffectIndex) callback(); // keep the list request deterministic in component interaction tests
+      });
       return tree;
     } finally {
       internals.ReactCurrentDispatcher.current = savedDispatcher;
@@ -145,13 +153,13 @@ function textContent(node) {
   return "";
 }
 
-test("Study Studio directory exposes the three parent categories and a separate Saved Outputs library", () => {
+test("Study Studio exposes compact category tabs and an inline Saved Outputs library", () => {
   for (const category of ["Notes & Reports", "Exam Preparation", "Learning & Revision"]) {
     assert.ok(studio.includes(`name: "${category}"`), `Missing parent category ${category}`);
   }
-  assert.match(studio, /Saved Outputs \(/);
-  const primaryDirectory = studio.slice(studio.indexOf("{/* Study Studio primary directory */}"), studio.indexOf("{/* Saved Outputs Section */}"));
-  assert.doesNotMatch(primaryDirectory, /name: "(Interactive Report|Comprehensive Notes|Executive Summary|Exam Simulator|MCQ Quiz|Viva Prep|5-Mark Answer|10-Mark Answer|Flashcards Deck|Explain Simply)"/);
+  assert.match(studio, /role="tablist" aria-label="Study tool categories"/);
+  assert.match(studio, /aria-labelledby="saved-outputs-heading"/);
+  assert.match(studio, /Refresh saved outputs/);
 });
 
 test("Every original generation mode remains mapped to its original tool handler and parent category", () => {
@@ -234,20 +242,81 @@ test("Collapsed rail interaction expands and opens generation configuration when
   assert.equal(examConfig.props.open, true);
 });
 
-test("Category navigation focuses the mode heading and restores focus to the selected category", () => {
+test("Category tabs switch the mode list and move focus into the selected category", () => {
   const component = createComponentHarness([], false);
   let tree = component.render();
-  assert.deepEqual(component.focusEvents, [], "Initial mount must not steal focus from the page");
   component.focusEvents.length = 0;
 
-  clickByAccessibleName(tree, "Notes & Reports");
+  clickByAccessibleName(tree, "Exam Preparation");
   tree = component.render();
-  assert.deepEqual(component.focusEvents, ["Notes & Reports"]);
+  assert.deepEqual(component.focusEvents, [], "pointer selection should not move focus away from the chosen tab");
+  assert.ok(elementsIn(tree).some((element) => element.type === "button" && element.props["aria-label"] === "MCQ Quiz"));
+  assert.ok(!elementsIn(tree).some((element) => element.type === "button" && element.props["aria-label"] === "Comprehensive Notes"));
+
+  const tab = elementsIn(tree).find((element) => element.type === "button" && element.props["aria-label"] === "Learning & Revision");
+  tab.props.onKeyDown({ key: "ArrowRight", preventDefault() {} });
+  tree = component.render();
+  assert.deepEqual(component.focusEvents, ["Notes & Reports"], "arrow navigation should focus the wrapped-to category tab");
+  assert.ok(elementsIn(tree).some((element) => element.type === "button" && element.props["aria-label"] === "Comprehensive Notes"));
+  assert.equal(elementsIn(tree).find((element) => element.type === "button" && element.props["aria-label"] === "Notes & Reports").props["aria-selected"], true);
 
   component.focusEvents.length = 0;
-  clickByButtonText(tree, "Categories");
-  component.render();
-  assert.deepEqual(component.focusEvents, ["Notes & Reports"]);
+  const selectedTab = elementsIn(tree).find((element) => element.type === "button" && element.props["aria-label"] === "Notes & Reports");
+  selectedTab.props.onKeyDown({ key: "Enter", preventDefault() {} });
+  tree = component.render();
+  assert.deepEqual(component.focusEvents, ["heading:Notes & Reports"], "keyboard activation should focus the selected category mode heading");
+
+  const panel = elementsIn(tree).find((element) => element.props.role === "tabpanel");
+  panel.props.onKeyDown({ key: "Escape", preventDefault() {} });
+  assert.deepEqual(component.focusEvents, ["heading:Notes & Reports", "Notes & Reports"], "Escape should restore focus to the selected category tab");
+});
+
+test("Selecting a quick tool opens its existing configuration and generation completes in the viewer", async () => {
+  let requestBody;
+  globalThis.fetch = async (_url, options) => {
+    requestBody = JSON.parse(options.body);
+    const chunk = new TextEncoder().encode("event: delta\ndata: {\"text\":\"Generated notes\"}\n\nevent: done\ndata: {}\n\n");
+    return {
+      ok: true,
+      body: { getReader: () => ({ read: async () => ({ value: chunk, done: true }) }) },
+    };
+  };
+  const component = createComponentHarness([] , false);
+  let tree = component.render();
+  clickByAccessibleName(tree, "Comprehensive Notes");
+  tree = component.render();
+  const config = elementsIn(tree).find((element) => typeof element.type === "function" && element.type.name === "QuickGenerationConfigModal");
+  assert.ok(config?.props.open);
+  assert.equal(config.props.tool.name, "Comprehensive Notes");
+  config.props.onConfirm({ notebook_id: "notebook-1", extracted_text: "Atomic structure" }, "1 source");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  tree = component.render();
+  const viewer = elementsIn(tree).find((element) => typeof element.type === "function" && element.type.name === "InteractiveReportViewer");
+  assert.equal(requestBody.notebook_id, "notebook-1");
+  assert.equal(viewer?.props.content, "Generated notes");
+  globalThis.fetch = async () => ({ ok: true, json: async () => [] });
+});
+
+test("Saved Outputs shows a useful empty state and filters output types", () => {
+  let tree = createComponentHarness([], false).render();
+  assert.ok(elementsIn(tree).some((element) => textContent(element.props.children).includes("No saved outputs yet")));
+
+  const report = {
+    id: "report-2", notebook_id: "notebook-1", material_type: "study_guide", title: "Cell structure",
+    content: "Report body", structured_content: null, generation_status: "completed", configuration: {},
+    source_references: [{ source_id: "source-1", title: "Biology Notes" }],
+    created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+  };
+  const exam = { ...report, id: "exam-1", material_type: "exam_paper", title: "Practice exam" };
+  const component = createComponentHarness([report, exam], false);
+  tree = component.render();
+  assert.ok(elementsIn(tree).some((element) => textContent(element.props.children).includes("Biology Notes")));
+  const reportFilter = elementsIn(tree).find((element) => element.type === "button" && textContent(element.props.children) === "Interactive Report");
+  reportFilter.props.onClick();
+  tree = component.render();
+  const renderedText = elementsIn(tree).map((element) => textContent(element.props.children));
+  assert.ok(renderedText.some((text) => text.includes("Cell structure")), JSON.stringify(renderedText.filter((text) => text.includes("Cell") || text.includes("Practice") || text === "Interactive Report")));
+  assert.ok(!renderedText.some((text) => text.includes("Practice exam")));
 });
 
 test("An older pending list response cannot erase generated output and repeated IDs stay unique", () => {

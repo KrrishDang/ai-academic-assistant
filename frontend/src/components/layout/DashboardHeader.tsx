@@ -69,7 +69,7 @@ export function DashboardHeader({ onOpenSearch, onOpenMobileNavigation, onNewCha
   return (
     <header
       className={cn(
-        "sticky top-0 z-20 w-full border-b border-border/70 glass-panel select-none transition-colors",
+        "sticky top-0 z-20 w-full shrink-0 border-b border-border/70 glass-panel select-none transition-colors",
         className,
       )}
     >

@@ -242,19 +242,20 @@ test("Workspace UX Refinement: Tooltips, Modal Grounding, and Filter Chips", asy
     assert.ok(!studioCode.includes("useState<string>(\"all\")"), "Sidebar selectedSourceId state must be removed");
     assert.ok(!studioCode.includes('const categories = ["All"'), "All filter chip must be removed");
     assert.ok(
-      studioCode.includes('useState<StudioDirectorySelection>("home")'),
-      "Study Studio must open on the parent-category directory",
+      studioCode.includes('useState<StudioCategory>("Notes & Reports")'),
+      "Study Studio must open directly on its content-first category workspace",
     );
     assert.ok(
-      studioCode.includes('aria-pressed={selectedCategory === "Saved"}') && studioCode.includes("Saved outputs (${materials.length})"),
-      "Saved outputs must remain separately accessible without hiding tools behind category filters",
+      studioCode.includes('aria-labelledby="saved-outputs-heading"') && studioCode.includes("Saved Outputs"),
+      "Saved outputs must remain accessible inline with the selected category",
     );
   });
 
-  await t.test("Study Studio moves focus into mode views and restores the selected category", () => {
-    assert.ok(studioCode.includes("modeHeadingRef.current?.focus()"));
-    assert.ok(studioCode.includes("categoryButtonRefs.current.get(returnCategory)?.focus()"));
-    assert.ok(studioCode.includes("ref={modeHeadingRef}") && studioCode.includes("tabIndex={-1}"));
+  await t.test("Study Studio keeps tab focus predictable and supports keyboard category navigation", () => {
+    assert.ok(studioCode.includes("categoryButtonRefs.current.get(nextCategory)?.focus()"));
+    assert.ok(studioCode.includes("handleCategoryKeyDown"));
+    assert.ok(studioCode.includes('role="tablist" aria-label="Study tool categories"'));
+    assert.ok(studioCode.includes("tabIndex={selected ? 0 : -1}"));
     assert.ok(studioCode.includes("ref={(element) => {") && studioCode.includes("categoryButtonRefs.current.set(name, element)"));
   });
 

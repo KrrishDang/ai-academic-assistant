@@ -188,16 +188,15 @@ test("Notebook workspace adapts panel navigation and keeps independent collapses
   assert.match(workspace, /motion-reduce:transition-none/);
 });
 
-test("Study Studio exposes all implemented tools and a distinct saved outputs view", async () => {
+test("Study Studio exposes all implemented tools and the inline saved outputs library", async () => {
   const studio = await readFile(new URL("../src/pages/notebooks/StudyStudioPanel.tsx", import.meta.url), "utf8");
   for (const name of [
     "Interactive Report", "Flashcards Deck", "Exam Simulator", "Comprehensive Notes",
     "Executive Summary", "MCQ Quiz", "Viva Prep", "5-Mark Answer", "10-Mark Answer", "Explain Simply",
   ]) assert.ok(studio.includes(`name: "${name}"`), `Missing implemented tool: ${name}`);
-  assert.match(studio, /const filteredTools =\s*selectedCategory === "Saved"[\s\S]*?STUDIO_TOOLS\.filter\(\(tool\) => tool\.category === selectedCategory\)/);
-  assert.match(studio, /Saved Outputs \(/);
-  const directoryStart = studio.indexOf("{/* Study Studio primary directory */}");
-  const savedOutputsStart = studio.indexOf("{/* Saved Outputs Section */}");
-  assert.ok(directoryStart >= 0 && savedOutputsStart > directoryStart, "Primary directory and Saved Outputs sections must remain distinct");
-  assert.doesNotMatch(studio.slice(directoryStart, savedOutputsStart), /tool\.description|tool\.badge/);
+  assert.match(studio, /const filteredTools = STUDIO_TOOLS\.filter\(\(tool\) => tool\.category === selectedCategory\)/);
+  assert.match(studio, /role="tablist" aria-label="Study tool categories"/);
+  assert.match(studio, /aria-labelledby="saved-outputs-heading"/);
+  assert.match(studio, /tool\.description/);
+  assert.match(studio, /tool\.badge/);
 });
