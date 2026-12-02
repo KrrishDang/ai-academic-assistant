@@ -183,3 +183,84 @@ test("Markdown Heading Extraction ignores code blocks and extracts nested levels
     ],
   );
 });
+
+test("Workspace UX Refinement: Tooltips, Modal Grounding, and Filter Chips", async (t) => {
+  const tooltipCode = fs.readFileSync(path.resolve("src/components/ui/tooltip.tsx"), "utf-8");
+  const themeToggleCode = fs.readFileSync(path.resolve("src/components/ui/theme-toggle.tsx"), "utf-8");
+  const navSidebarCode = fs.readFileSync(path.resolve("src/components/layout/NavigationSidebar.tsx"), "utf-8");
+  const headerCode = fs.readFileSync(path.resolve("src/components/layout/WorkspaceHeader.tsx"), "utf-8");
+  const sourcesRailCode = fs.readFileSync(path.resolve("src/features/sources/components/SourcesRail.tsx"), "utf-8");
+  const sourceCardCode = fs.readFileSync(path.resolve("src/features/sources/components/SourceCard.tsx"), "utf-8");
+  const workspaceCode = fs.readFileSync(path.resolve("src/pages/notebooks/NotebookWorkspacePage.tsx"), "utf-8");
+  const studioCode = fs.readFileSync(path.resolve("src/pages/notebooks/StudyStudioPanel.tsx"), "utf-8");
+  const quickModalCode = fs.readFileSync(path.resolve("src/features/studio/QuickGenerationConfigModal.tsx"), "utf-8");
+  const guideModalCode = fs.readFileSync(path.resolve("src/features/studio/StudyGuideConfigModal.tsx"), "utf-8");
+  const examModalCode = fs.readFileSync(path.resolve("src/features/studio/ExamConfigModal.tsx"), "utf-8");
+  const reportCode = fs.readFileSync(path.resolve("src/features/studio/InteractiveReportViewer.tsx"), "utf-8");
+  const flashcardsCode = fs.readFileSync(path.resolve("src/features/studio/FlashcardsViewer.tsx"), "utf-8");
+
+  await t.test("Tooltip component supports hover delay, pointer leave, focus/blur, and Escape", () => {
+    assert.ok(tooltipCode.includes("delayMs = 180"), "Tooltip should apply short hover delay");
+    assert.ok(tooltipCode.includes("onMouseEnter") && tooltipCode.includes("onMouseLeave"));
+    assert.ok(tooltipCode.includes("onFocus") && tooltipCode.includes("onBlur"));
+    assert.ok(tooltipCode.includes('e.key === "Escape"'), "Tooltip should close on Escape");
+    assert.ok(tooltipCode.includes("clearTimeout(timeoutRef.current)"), "Tooltip should clean pending timers");
+  });
+
+  await t.test("All icon-only workspace toolbars use accessible Tooltip wrappers without conflicting native title", () => {
+    assert.ok(themeToggleCode.includes("<Tooltip content={`Theme: ${getLabel()}`}"), "ThemeToggle needs Tooltip");
+    assert.ok(!themeToggleCode.includes("title="), "ThemeToggle must not duplicate native title");
+
+    for (const label of [
+      "Close navigation drawer",
+      "Collapse sidebar (Ctrl+B)",
+      "Expand sidebar (Ctrl+B)",
+    ]) {
+      assert.ok(navSidebarCode.includes(label), `NavigationSidebar missing tooltip: ${label}`);
+    }
+
+    assert.ok(headerCode.includes("Open navigation menu"), "WorkspaceHeader missing menu tooltip");
+    assert.ok(headerCode.includes("Search notes (Ctrl+K)"), "WorkspaceHeader missing search tooltip");
+
+    assert.ok(sourcesRailCode.includes("Clear source filter") && sourcesRailCode.includes("Dismiss upload error"));
+    assert.ok(sourceCardCode.includes("Inspect source document") && sourceCardCode.includes("Delete source"));
+    assert.ok(!sourceCardCode.includes('title="Inspect source document"') && !sourceCardCode.includes('title="Delete source"'));
+
+    for (const label of ["Back to Chats", "Save title", "Cancel rename", "Rename chat", "Dismiss error"]) {
+      assert.ok(workspaceCode.includes(`<Tooltip content="${label}"`), `Workspace missing tooltip: ${label}`);
+    }
+    assert.ok(!workspaceCode.includes('title="Copy response"'), "Workspace copy button should use Tooltip");
+
+    assert.ok(studioCode.includes("Refresh saved outputs") && studioCode.includes("Output actions"));
+    assert.ok(reportCode.includes("Open report in new tab") && reportCode.includes("More report options") && reportCode.includes("Close report viewer"));
+    assert.ok(!reportCode.includes('title="Open in new tab"'));
+    assert.ok(flashcardsCode.includes("Open flashcards in new tab") && flashcardsCode.includes("Card actions") && flashcardsCode.includes("Close explanation"));
+  });
+
+  await t.test("Persistent Source Grounding sidebar block is removed and All filter chip is removed", () => {
+    assert.ok(!studioCode.includes("Grounding Context Selector"), "Persistent grounding selector block must be removed");
+    assert.ok(!studioCode.includes("useState<string>(\"all\")"), "Sidebar selectedSourceId state must be removed");
+    assert.ok(!studioCode.includes('const categories = ["All"'), "All filter chip must be removed");
+    assert.ok(
+      studioCode.includes('useState<string>("Notes & Summaries")'),
+      "Initial category must default validly to Notes & Summaries",
+    );
+    assert.ok(
+      studioCode.includes('const categories = ["Notes & Summaries", "Exams & Tests", "Concept Breakdown", "Saved"]'),
+      "Category chips must exclude All and keep Saved",
+    );
+  });
+
+  await t.test("Source Grounding lives inside content creation modals with honest backend payloads", () => {
+    assert.ok(studioCode.includes("<QuickGenerationConfigModal"), "StudyStudioPanel must render QuickGenerationConfigModal");
+    assert.ok(guideModalCode.includes("<SourceGroundingSummary"), "StudyGuideConfigModal must show SourceGroundingSummary");
+    assert.ok(examModalCode.includes("<SourceGroundingSummary"), "ExamConfigModal must show SourceGroundingSummary");
+    assert.ok(quickModalCode.includes("Source Grounding") && quickModalCode.includes("Optional topic focus"));
+    assert.ok(
+      quickModalCode.includes("onConfirm({ extracted_text: extractedText }") &&
+        quickModalCode.includes("{ notebook_id: notebookId }") &&
+        quickModalCode.includes("{ source_id: pickedSource.id }"),
+      "QuickGenerationConfigModal must only emit real NotesGenerationRequest payload keys",
+    );
+  });
+});

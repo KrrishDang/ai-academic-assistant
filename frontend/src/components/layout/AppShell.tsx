@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { NavigationSidebar } from "./NavigationSidebar";
 import { WorkspaceHeader } from "./WorkspaceHeader";
+import { DashboardHeader } from "./DashboardHeader";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -90,8 +91,9 @@ export function AppShell({ children }: AppShellProps) {
       setNewTitle("");
       setNewDesc("");
       navigate(`/notebooks/${created.id}`);
-    } catch (err: any) {
-      setCreateError(err?.message || "Failed to create notebook.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to create notebook.";
+      setCreateError(msg || "Failed to create notebook.");
     } finally {
       setCreating(false);
     }
@@ -106,6 +108,9 @@ export function AppShell({ children }: AppShellProps) {
   if (isPublicLanding) {
     return <div className="min-h-screen bg-[#0B0B0C] text-[#FAFAFA]">{children}</div>;
   }
+
+  const isDashboardStandalone =
+    location.pathname === "/" && isAuthenticated;
 
   const isEdgeToEdgeWorkspace =
     location.pathname.startsWith("/notebooks/") && location.pathname !== "/notebooks";
@@ -123,77 +128,85 @@ export function AppShell({ children }: AppShellProps) {
         <div className="absolute bottom-10 right-10 w-[450px] h-[350px] bg-primary/[0.04] dark:bg-primary/[0.025] blur-[120px] rounded-full" />
       </div>
 
-      {/* ─── 1. Desktop Persistent Sidebar (>= 1024px) ────────────────── */}
-      <div
-        className={cn(
-          "hidden lg:block fixed inset-y-0 left-0 z-30 transition-all duration-150 ease-out",
-          isCollapsed ? "w-[68px]" : "w-[240px]",
-        )}
-      >
-        <NavigationSidebar
-          isCollapsed={isCollapsed}
-          onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
-          onOpenSearch={() => setSearchModalOpen(true)}
-          onOpenNewNotebook={() => setNewNotebookOpen(true)}
-        />
-      </div>
+      {/* ─── 1. Desktop Persistent Sidebar (>= 1024px, hidden on dashboard) ─ */}
+      {!isDashboardStandalone && (
+        <div
+          className={cn(
+            "hidden lg:block fixed inset-y-0 left-0 z-30 transition-all duration-150 ease-out",
+            isCollapsed ? "w-[68px]" : "w-[240px]",
+          )}
+        >
+          <NavigationSidebar
+            isCollapsed={isCollapsed}
+            onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
+            onOpenSearch={() => setSearchModalOpen(true)}
+            onOpenNewNotebook={() => setNewNotebookOpen(true)}
+          />
+        </div>
+      )}
 
-      {/* ─── 2. Mobile Drawer (< 1024px) ─────────────────────────────── */}
-      <AnimatePresence>
-        {mobileDrawerOpen && (
-          <div className="fixed inset-0 z-50 lg:hidden flex">
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
-              className="fixed inset-0 bg-background/80 backdrop-blur-xs"
-              onClick={() => setMobileDrawerOpen(false)}
-              aria-hidden="true"
-            />
-
-            {/* Sliding Drawer Panel */}
-            <motion.div
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
-              className="relative z-50 w-[260px] max-w-[85vw] h-full shadow-2xl"
-            >
-              <NavigationSidebar
-                isCollapsed={false}
-                isMobile={true}
-                onCloseMobile={() => setMobileDrawerOpen(false)}
-                onToggleCollapse={() => {}}
-                onOpenSearch={() => {
-                  setMobileDrawerOpen(false);
-                  setSearchModalOpen(true);
-                }}
-                onOpenNewNotebook={() => {
-                  setMobileDrawerOpen(false);
-                  setNewNotebookOpen(true);
-                }}
+      {/* ─── 2. Mobile Drawer (< 1024px, hidden on dashboard) ─────────────── */}
+      {!isDashboardStandalone && (
+        <AnimatePresence>
+          {mobileDrawerOpen && (
+            <div className="fixed inset-0 z-50 lg:hidden flex">
+              {/* Backdrop */}
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15, ease: [0.23, 1, 0.32, 1] }}
+                className="fixed inset-0 bg-background/80 backdrop-blur-xs"
+                onClick={() => setMobileDrawerOpen(false)}
+                aria-hidden="true"
               />
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+
+              {/* Sliding Drawer Panel */}
+              <motion.div
+                initial={{ x: "-100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "-100%" }}
+                transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+                className="relative z-50 w-[260px] max-w-[85vw] h-full shadow-2xl"
+              >
+                <NavigationSidebar
+                  isCollapsed={false}
+                  isMobile={true}
+                  onCloseMobile={() => setMobileDrawerOpen(false)}
+                  onToggleCollapse={() => {}}
+                  onOpenSearch={() => {
+                    setMobileDrawerOpen(false);
+                    setSearchModalOpen(true);
+                  }}
+                  onOpenNewNotebook={() => {
+                    setMobileDrawerOpen(false);
+                    setNewNotebookOpen(true);
+                  }}
+                />
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+      )}
 
       {/* ─── 3. Main Application Stage ───────────────────────────────── */}
       <div
         className={cn(
           "flex-1 flex flex-col min-w-0 transition-all duration-150 ease-out",
-          !isMobile && (isCollapsed ? "lg:pl-[68px]" : "lg:pl-[240px]"),
+          !isMobile && !isDashboardStandalone && (isCollapsed ? "lg:pl-[68px]" : "lg:pl-[240px]"),
           isEdgeToEdgeWorkspace && "h-screen max-h-screen overflow-hidden",
         )}
       >
-        {/* Universal Contextual Workspace Header */}
-        {!isEdgeToEdgeWorkspace && (
-          <WorkspaceHeader
-            onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
-            onOpenSearch={() => setSearchModalOpen(true)}
-          />
+        {/* Top Navigation: compact DashboardHeader on `/`, WorkspaceHeader elsewhere */}
+        {isDashboardStandalone ? (
+          <DashboardHeader onOpenSearch={() => setSearchModalOpen(true)} />
+        ) : (
+          !isEdgeToEdgeWorkspace && (
+            <WorkspaceHeader
+              onOpenMobileDrawer={() => setMobileDrawerOpen(true)}
+              onOpenSearch={() => setSearchModalOpen(true)}
+            />
+          )
         )}
 
         {/* Dynamic Route Content */}

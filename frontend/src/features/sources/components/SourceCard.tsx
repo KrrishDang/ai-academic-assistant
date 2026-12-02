@@ -12,6 +12,7 @@ import {
 import type { SourceResponse } from "@/lib/api";
 import { formatBytes, formatRelativeTime, getFileExtension, cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import { Tooltip } from "@/components/ui/tooltip";
 
 interface SourceCardProps {
   source: SourceResponse;
@@ -116,25 +117,27 @@ export function SourceCard({
           className="flex items-center gap-0.5 opacity-80 group-hover:opacity-100 transition-opacity shrink-0"
           onClick={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            onClick={() => onView(source)}
-            className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-            title="Inspect source document"
-            aria-label={`View details for ${source.display_title}`}
-          >
-            <Eye className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDelete(source)}
-            disabled={disabled}
-            className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40 cursor-pointer"
-            title="Delete source"
-            aria-label={`Delete ${source.display_title}`}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
+          <Tooltip content="Inspect source document" placement="top">
+            <button
+              type="button"
+              onClick={() => onView(source)}
+              className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              aria-label={`View details for ${source.display_title}`}
+            >
+              <Eye className="w-3.5 h-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip content="Delete source" placement="top">
+            <button
+              type="button"
+              onClick={() => onDelete(source)}
+              disabled={disabled}
+              className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              aria-label={`Delete ${source.display_title}`}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </Tooltip>
         </div>
       </div>
 

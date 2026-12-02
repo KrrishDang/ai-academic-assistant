@@ -73,15 +73,17 @@ export function WorkspaceHeader({
       <div className="flex items-center gap-3 min-w-0">
         {/* Mobile Hamburger Drawer Trigger */}
         <div className="lg:hidden">
-          <IconButton
-            aria-label="Open navigation menu"
-            variant="ghost"
-            size="sm"
-            onClick={onOpenMobileDrawer}
-            className="text-muted-foreground hover:text-foreground -ml-1.5"
-          >
-            <Menu size={18} />
-          </IconButton>
+          <Tooltip content="Open navigation menu" placement="bottom">
+            <IconButton
+              aria-label="Open navigation menu"
+              variant="ghost"
+              size="sm"
+              onClick={onOpenMobileDrawer}
+              className="text-muted-foreground hover:text-foreground -ml-1.5"
+            >
+              <Menu size={18} />
+            </IconButton>
+          </Tooltip>
         </div>
 
         {/* Title & Breadcrumbs */}
@@ -122,14 +124,16 @@ export function WorkspaceHeader({
 
         {/* Mobile Search Icon Only */}
         <div className="sm:hidden">
-          <IconButton
-            aria-label="Search notes"
-            variant="ghost"
-            size="sm"
-            onClick={onOpenSearch}
-          >
-            <Search size={16} />
-          </IconButton>
+          <Tooltip content="Search notes (Ctrl+K)" placement="bottom">
+            <IconButton
+              aria-label="Search notes"
+              variant="ghost"
+              size="sm"
+              onClick={onOpenSearch}
+            >
+              <Search size={16} />
+            </IconButton>
+          </Tooltip>
         </div>
 
         {/* Theme Toggle */}

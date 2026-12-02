@@ -26,6 +26,7 @@ import { explainSimply } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, type DropdownItem } from "@/components/ui/dropdown";
+import { Tooltip } from "@/components/ui/tooltip";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { cn } from "@/lib/utils";
 import { escapeHtml, openSafeHtmlDocumentTab } from "./viewerUtils";
@@ -385,55 +386,61 @@ export function FlashcardsViewer({
             </Button>
           )}
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={handleOpenInNewTab}
-            className="h-7 w-7 hidden sm:inline-flex"
-            aria-label="Open flashcards in new tab"
-            title="Open in new tab"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </Button>
+          <Tooltip content="Open flashcards in new tab" placement="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={handleOpenInNewTab}
+              className="h-7 w-7 hidden sm:inline-flex"
+              aria-label="Open flashcards in new tab"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Button>
+          </Tooltip>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onToggleExpand}
-            className="h-7 w-7"
-            aria-label={isExpanded ? "Collapse flashcards viewer" : "Expand flashcards viewer"}
-            title={isExpanded ? "Collapse view" : "Expand view"}
-          >
-            {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </Button>
+          <Tooltip content={isExpanded ? "Collapse viewer" : "Expand flashcards viewer"} placement="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onToggleExpand}
+              className="h-7 w-7"
+              aria-label={isExpanded ? "Collapse flashcards viewer" : "Expand flashcards viewer"}
+            >
+              {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </Button>
+          </Tooltip>
 
-          <DropdownMenu
-            placement="bottom-right"
-            items={headerMoreItems}
-            trigger={
-              <span
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
-                aria-label="More flashcard deck options"
-                title="More options"
-              >
-                <MoreVertical className="w-3.5 h-3.5" />
-              </span>
-            }
-          />
+          <Tooltip content="More flashcard deck options" placement="bottom">
+            <div className="inline-flex">
+              <DropdownMenu
+                placement="bottom-right"
+                items={headerMoreItems}
+                trigger={
+                  <span
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
+                    aria-label="More flashcard deck options"
+                  >
+                    <MoreVertical className="w-3.5 h-3.5" />
+                  </span>
+                }
+              />
+            </div>
+          </Tooltip>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            className="h-7 w-7"
-            aria-label="Close flashcards viewer"
-            title="Close viewer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </Button>
+          <Tooltip content="Close flashcards viewer" placement="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="h-7 w-7"
+              aria-label="Close flashcards viewer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          </Tooltip>
         </div>
       </header>
 
@@ -533,18 +540,22 @@ export function FlashcardsViewer({
                 </div>
 
                 <div onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu
-                    placement="bottom-right"
-                    items={cardMenuItems}
-                    trigger={
-                      <span
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
-                        aria-label="Card actions"
-                      >
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </span>
-                    }
-                  />
+                  <Tooltip content="Card actions" placement="left">
+                    <div className="inline-flex">
+                      <DropdownMenu
+                        placement="bottom-right"
+                        items={cardMenuItems}
+                        trigger={
+                          <span
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
+                            aria-label="Card actions"
+                          >
+                            <MoreVertical className="w-3.5 h-3.5" />
+                          </span>
+                        }
+                      />
+                    </div>
+                  </Tooltip>
                 </div>
               </div>
 
@@ -616,18 +627,22 @@ export function FlashcardsViewer({
                 </div>
 
                 <div onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu
-                    placement="bottom-right"
-                    items={cardMenuItems}
-                    trigger={
-                      <span
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-lg hover:bg-sky-500/15 transition-colors"
-                        aria-label="Answer card actions"
-                      >
-                        <MoreVertical className="w-3.5 h-3.5" />
-                      </span>
-                    }
-                  />
+                  <Tooltip content="Answer card actions" placement="left">
+                    <div className="inline-flex">
+                      <DropdownMenu
+                        placement="bottom-right"
+                        items={cardMenuItems}
+                        trigger={
+                          <span
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg hover:bg-sky-500/15 transition-colors"
+                            aria-label="Answer card actions"
+                          >
+                            <MoreVertical className="w-3.5 h-3.5" />
+                          </span>
+                        }
+                      />
+                    </div>
+                  </Tooltip>
                 </div>
               </div>
 
@@ -750,19 +765,21 @@ export function FlashcardsViewer({
                 <Sparkles className="w-3.5 h-3.5 text-primary" />
                 Concept Explanation
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  explainAbortRef.current?.abort();
-                  setExplaining(false);
-                  setExplanationText("");
-                  setExplanationError(null);
-                }}
-                aria-label="Close explanation"
-                className="p-1 rounded text-muted-foreground hover:text-foreground"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <Tooltip content="Close explanation" placement="left">
+                <button
+                  type="button"
+                  onClick={() => {
+                    explainAbortRef.current?.abort();
+                    setExplaining(false);
+                    setExplanationText("");
+                    setExplanationError(null);
+                  }}
+                  aria-label="Close explanation"
+                  className="p-1 rounded text-muted-foreground hover:text-foreground cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </Tooltip>
             </div>
 
             {explanationError ? (

@@ -20,6 +20,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, type DropdownItem } from "@/components/ui/dropdown";
+import { Tooltip } from "@/components/ui/tooltip";
 import { MarkdownContent, extractMarkdownHeadings } from "@/components/ui/MarkdownContent";
 import { cn } from "@/lib/utils";
 import { escapeHtml, openSafeHtmlDocumentTab } from "./viewerUtils";
@@ -272,55 +273,61 @@ export function InteractiveReportViewer({
             </Button>
           )}
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={handleOpenInNewTab}
-            className="h-7 w-7 hidden sm:inline-flex"
-            aria-label="Open report in new tab"
-            title="Open in new tab"
-          >
-            <ExternalLink className="w-3.5 h-3.5" />
-          </Button>
+          <Tooltip content="Open report in new tab" placement="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={handleOpenInNewTab}
+              className="h-7 w-7 hidden sm:inline-flex"
+              aria-label="Open report in new tab"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+            </Button>
+          </Tooltip>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={handleToggleExpandClick}
-            className="h-7 w-7"
-            aria-label={isExpanded ? "Collapse viewer" : "Expand viewer"}
-            title={isExpanded ? "Collapse to panel" : "Expand reader"}
-          >
-            {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-          </Button>
+          <Tooltip content={isExpanded ? "Collapse viewer" : "Expand reader"} placement="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={handleToggleExpandClick}
+              className="h-7 w-7"
+              aria-label={isExpanded ? "Collapse viewer" : "Expand viewer"}
+            >
+              {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+            </Button>
+          </Tooltip>
 
-          <DropdownMenu
-            placement="bottom-right"
-            items={moreMenuItems}
-            trigger={
-              <span
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
-                aria-label="More report options"
-                title="More options"
-              >
-                <MoreVertical className="w-3.5 h-3.5" />
-              </span>
-            }
-          />
+          <Tooltip content="More report options" placement="bottom">
+            <div className="inline-flex">
+              <DropdownMenu
+                placement="bottom-right"
+                items={moreMenuItems}
+                trigger={
+                  <span
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
+                    aria-label="More report options"
+                  >
+                    <MoreVertical className="w-3.5 h-3.5" />
+                  </span>
+                }
+              />
+            </div>
+          </Tooltip>
 
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            className="h-7 w-7"
-            aria-label="Close report viewer"
-            title="Close viewer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </Button>
+          <Tooltip content="Close report viewer" placement="bottom">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="h-7 w-7"
+              aria-label="Close report viewer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          </Tooltip>
         </div>
       </header>
 

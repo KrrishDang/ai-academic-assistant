@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { FileQuestion, FileText } from "lucide-react";
+import { FileQuestion } from "lucide-react";
 import type { SourceResponse } from "@/lib/api";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { SourceGroundingSummary } from "./SourceGroundingSummary";
 
 type ExamDifficulty = "Easy" | "Medium" | "Hard" | "Mixed";
 
@@ -103,18 +103,11 @@ export function ExamConfigModal({
       className="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-        <div className="p-3 rounded-xl border border-border/60 bg-muted/25 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <FileText className="w-4 h-4 text-primary shrink-0" />
-            <span className="font-semibold text-foreground truncate">
-              {completedSources.length}{" "}
-              {completedSources.length === 1 ? "completed source" : "completed sources"} ready
-            </span>
-          </div>
-          <Badge variant="outline" className="text-[10px] shrink-0">
-            Saved exam paper
-          </Badge>
-        </div>
+        <SourceGroundingSummary
+          sources={sources}
+          badgeLabel="Saved exam paper"
+          emptyWarning="Upload and process at least one course document in Sources before generating a saved exam paper."
+        />
 
         <div className="space-y-1.5">
           <label htmlFor="exam-title-input" className="font-bold text-foreground block">

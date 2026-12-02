@@ -51,7 +51,7 @@ export function Dialog({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: shouldReduceMotion ? 0.01 : 0.15, ease: [0.23, 1, 0.32, 1] }}
-            className="fixed inset-0 bg-background/75 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/55 dark:bg-black/70 backdrop-blur-sm"
             onClick={() => onOpenChange(false)}
             aria-hidden="true"
           />
@@ -67,7 +67,7 @@ export function Dialog({
             exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 6 }}
             transition={{ duration: shouldReduceMotion ? 0.01 : 0.18, ease: [0.23, 1, 0.32, 1] }}
             className={cn(
-              "relative z-50 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border/80 dark:border-white/[0.08] glass-panel p-5 sm:p-6 shadow-[0_20px_50px_rgba(0,0,0,0.4)]",
+              "relative z-50 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border dark:border-white/[0.12] bg-card p-5 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)]",
               className,
             )}
           >

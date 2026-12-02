@@ -1,10 +1,9 @@
-import React, { useEffect, useState, useMemo, useRef, useCallback } from "react";
+import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
   GraduationCap,
   BookMarked,
   Layers,
   FileQuestion,
-  Sparkles,
   RefreshCw,
   Trash2,
   Check,
@@ -53,7 +52,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { DropdownMenu } from "@/components/ui/dropdown";
-import { Input } from "@/components/ui/input";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -61,6 +59,7 @@ import {
   FlashcardsConfigModal,
   StudyGuideConfigModal,
   ExamConfigModal,
+  QuickGenerationConfigModal,
   InteractiveReportViewer,
   FlashcardsViewer,
   type CardGrade,
@@ -229,29 +228,16 @@ export function StudyStudioPanel({
   const [readyMaterialIds, setReadyMaterialIds] = useState<string[]>([]);
 
   // Category Filter & Quick Tool Streaming State
-  const [selectedCategory, setSelectedCategory] = useState<string>("All");
+  const [selectedCategory, setSelectedCategory] = useState<string>("Notes & Summaries");
   const [activeTool, setActiveTool] = useState<StudioToolDef | null>(null);
+  const [pendingQuickTool, setPendingQuickTool] = useState<StudioToolDef | null>(null);
+  const [lastQuickRun, setLastQuickRun] = useState<{
+    payload: GenerationPayload;
+    label: string;
+  } | null>(null);
   const [isGeneratingTool, setIsGeneratingTool] = useState(false);
   const [toolOutput, setToolOutput] = useState<string>("");
   const [toolError, setToolError] = useState<string | null>(null);
-
-  // Sync quick-tool source grounding with workspace selectedSourceIds
-  const [selectedSourceId, setSelectedSourceId] = useState<string>("all");
-  const [topicFocus, setTopicFocus] = useState<string>("");
-
-  const eligibleSources = useMemo(
-    () => sources.filter((s) => s.processing_status === "completed"),
-    [sources],
-  );
-
-  useEffect(() => {
-    const selectedCompleted = eligibleSources.filter((s) => selectedSourceIds.includes(s.id));
-    if (selectedCompleted.length === 1) {
-      setSelectedSourceId(selectedCompleted[0].id);
-    } else {
-      setSelectedSourceId("all");
-    }
-  }, [selectedSourceIds, eligibleSources]);
 
   // Interactive MCQ / Viva state
   const [quizIdx, setQuizIdx] = useState(0);
@@ -312,47 +298,16 @@ export function StudyStudioPanel({
     setExpandedAnswers({});
   }, [activeMaterial?.id]);
 
-  const resolveGenerationPayload = (): GenerationPayload => {
-    if (selectedSourceId !== "all") {
-      return {
-        source_id: selectedSourceId,
-        extracted_text: topicFocus.trim() ? `Focus Topic: ${topicFocus.trim()}` : undefined,
-      };
-    }
-
-    if (eligibleSources.length > 0) {
-      return {
-        notebook_id: notebookId,
-        extracted_text: topicFocus.trim() ? `Focus Topic: ${topicFocus.trim()}` : undefined,
-      };
-    }
-
-    return {
-      extracted_text: topicFocus.trim()
-        ? `Academic Subject: ${notebookTitle}. Topic: ${topicFocus.trim()}`
-        : `Comprehensive overview of core concepts and topics in ${notebookTitle}`,
-    };
-  };
-
-  const runStudioTool = async (tool: StudioToolDef) => {
-    if (tool.isModalAction === "guide") {
-      setGuideError(null);
-      setGuideModalOpen(true);
-      return;
-    }
-    if (tool.isModalAction === "cards") {
-      setCardsError(null);
-      setFlashcardsModalOpen(true);
-      return;
-    }
-    if (tool.isModalAction === "exam") {
-      setExamError(null);
-      setExamModalOpen(true);
-      return;
-    }
-
+  const executeQuickTool = async (
+    tool: StudioToolDef,
+    payload: GenerationPayload,
+    groundingLabel: string,
+  ) => {
     if (!tool.fn) return;
 
+    abortRef.current?.abort();
+    setPendingQuickTool(null);
+    setLastQuickRun({ payload, label: groundingLabel });
     setActiveMaterial(null);
     setActiveTool(tool);
     setIsExpanded(false);
@@ -368,7 +323,6 @@ export function StudyStudioPanel({
     abortRef.current = controller;
 
     try {
-      const payload = resolveGenerationPayload();
       let accumulated = "";
 
       for await (const event of tool.fn(payload, controller.signal)) {
@@ -388,6 +342,36 @@ export function StudyStudioPanel({
       setIsGeneratingTool(false);
       abortRef.current = null;
     }
+  };
+
+  const runStudioTool = (tool: StudioToolDef) => {
+    if (tool.isModalAction === "guide") {
+      setGuideError(null);
+      setGuideModalOpen(true);
+      return;
+    }
+    if (tool.isModalAction === "cards") {
+      setCardsError(null);
+      setFlashcardsModalOpen(true);
+      return;
+    }
+    if (tool.isModalAction === "exam") {
+      setExamError(null);
+      setExamModalOpen(true);
+      return;
+    }
+
+    if (!tool.fn) return;
+    setPendingQuickTool(tool);
+  };
+
+  const rerunActiveQuickTool = () => {
+    if (!activeTool) return;
+    if (lastQuickRun) {
+      void executeQuickTool(activeTool, lastQuickRun.payload, lastQuickRun.label);
+      return;
+    }
+    setPendingQuickTool(activeTool);
   };
 
   const handleAbortTool = () => {
@@ -507,11 +491,9 @@ export function StudyStudioPanel({
   const isStreamingReportTool =
     activeTool !== null && activeTool.id !== "mcqs" && activeTool.id !== "viva";
 
-  const categories = ["All", "Notes & Summaries", "Exams & Tests", "Concept Breakdown", "Saved Outputs"];
+  const categories = ["Notes & Summaries", "Exams & Tests", "Concept Breakdown", "Saved"];
   const filteredTools =
-    selectedCategory === "All"
-      ? STUDIO_TOOLS
-      : selectedCategory === "Saved Outputs"
+    selectedCategory === "Saved"
       ? []
       : STUDIO_TOOLS.filter((t) => t.category === selectedCategory);
 
@@ -530,7 +512,6 @@ export function StudyStudioPanel({
         onOpenChange={setGuideModalOpen}
         notebookTitle={notebookTitle}
         sources={sources}
-        initialFocus={topicFocus}
         isGenerating={isGeneratingGuide}
         error={guideError}
         onGenerate={handleGenerateGuide}
@@ -545,6 +526,23 @@ export function StudyStudioPanel({
         isGenerating={isGeneratingCards}
         error={cardsError}
         onGenerate={handleGenerateFlashcards}
+      />
+
+      <QuickGenerationConfigModal
+        open={Boolean(pendingQuickTool)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setPendingQuickTool(null);
+        }}
+        tool={pendingQuickTool}
+        notebookId={notebookId}
+        notebookTitle={notebookTitle}
+        sources={sources}
+        initialSelectedSourceIds={selectedSourceIds}
+        onConfirm={(payload, label) => {
+          if (pendingQuickTool) {
+            void executeQuickTool(pendingQuickTool, payload, label);
+          }
+        }}
       />
 
       <ExamConfigModal
@@ -640,8 +638,9 @@ export function StudyStudioPanel({
                   type="button"
                   aria-label={tool.name}
                   onClick={() => {
+                    setSelectedCategory(tool.category);
                     onToggleCollapse?.();
-                    if (tool.isModalAction && !hasSaved) {
+                    if (!hasSaved) {
                       runStudioTool(tool);
                     }
                   }}
@@ -789,7 +788,7 @@ export function StudyStudioPanel({
                 type="button"
                 variant="outline"
                 size="xs"
-                onClick={() => runStudioTool(activeTool)}
+                onClick={rerunActiveQuickTool}
                 className="gap-1"
               >
                 <RefreshCw className="w-3 h-3" />
@@ -802,7 +801,7 @@ export function StudyStudioPanel({
         {toolError && (
           <div className="p-3 bg-destructive/10 border-b border-destructive/25 text-destructive text-xs flex items-center justify-between gap-2 shrink-0">
             <span>{toolError}</span>
-            <Button variant="outline" size="xs" onClick={() => runStudioTool(activeTool)}>
+            <Button variant="outline" size="xs" onClick={rerunActiveQuickTool}>
               Retry
             </Button>
           </div>
@@ -821,13 +820,7 @@ export function StudyStudioPanel({
         ) : (
           <InteractiveReportViewer
             title={activeTool.name}
-            subtitle={
-              eligibleSources.length > 0
-                ? selectedSourceId === "all"
-                  ? `Grounded in ${eligibleSources.length} sources`
-                  : sources.find((s) => s.id === selectedSourceId)?.display_title
-                : "General academic generation"
-            }
+            subtitle={lastQuickRun?.label || "General academic generation"}
             breadcrumbLabel={activeTool.category}
             content={toolOutput}
             isExpanded={isExpanded}
@@ -891,17 +884,18 @@ export function StudyStudioPanel({
         <div className="flex items-center gap-1 shrink-0">
           {(activeMaterial || activeTool) ? (
             <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                onClick={() => setIsExpanded((prev) => !prev)}
-                className="h-7 w-7"
-                aria-label={isExpanded ? "Collapse viewer" : "Expand viewer"}
-                title={isExpanded ? "Collapse view" : "Expand reader"}
-              >
-                {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
-              </Button>
+              <Tooltip content={isExpanded ? "Collapse viewer" : "Expand reader"} placement="bottom">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => setIsExpanded((prev) => !prev)}
+                  className="h-7 w-7"
+                  aria-label={isExpanded ? "Collapse viewer" : "Expand viewer"}
+                >
+                  {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+                </Button>
+              </Tooltip>
               <Button
                 type="button"
                 variant="outline"
@@ -919,16 +913,18 @@ export function StudyStudioPanel({
               </Button>
             </>
           ) : (
-            <IconButton
-              aria-label="Refresh saved outputs"
-              variant="ghost"
-              size="sm"
-              onClick={fetchMaterials}
-              disabled={loadingMaterials}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <RefreshCw className={cn("w-3.5 h-3.5", loadingMaterials && "animate-spin")} />
-            </IconButton>
+            <Tooltip content="Refresh saved outputs" placement="bottom">
+              <IconButton
+                aria-label="Refresh saved outputs"
+                variant="ghost"
+                size="sm"
+                onClick={fetchMaterials}
+                disabled={loadingMaterials}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <RefreshCw className={cn("w-3.5 h-3.5", loadingMaterials && "animate-spin")} />
+              </IconButton>
+            </Tooltip>
           )}
         </div>
       </div>
@@ -958,7 +954,7 @@ export function StudyStudioPanel({
                   type="button"
                   variant="outline"
                   size="xs"
-                  onClick={() => runStudioTool(activeTool)}
+                  onClick={rerunActiveQuickTool}
                   className="gap-1"
                 >
                   <RefreshCw className="w-3 h-3" />
@@ -970,7 +966,7 @@ export function StudyStudioPanel({
             {toolError && (
               <div className="p-3 rounded-xl border border-destructive/30 bg-destructive/10 text-destructive text-xs flex items-center justify-between">
                 <span>{toolError}</span>
-                <Button variant="outline" size="xs" onClick={() => runStudioTool(activeTool)}>
+                <Button variant="outline" size="xs" onClick={rerunActiveQuickTool}>
                   Retry
                 </Button>
               </div>
@@ -1241,60 +1237,6 @@ export function StudyStudioPanel({
         {/* Studio Directory & Saved Outputs */}
         {!activeTool && !activeMaterial && (
           <div className="space-y-4">
-            {/* Grounding Context Selector */}
-            <div className="p-3 rounded-xl border border-border/70 bg-card/60 space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-foreground flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-primary" />
-                  Source Grounding
-                </span>
-                <span className="text-[10px] text-muted-foreground">
-                  {eligibleSources.length} {eligibleSources.length === 1 ? "source" : "sources"} ready
-                </span>
-              </div>
-
-              {sources.length > 0 ? (
-                <div className="space-y-1.5">
-                  <select
-                    aria-label="Select grounding source"
-                    value={selectedSourceId}
-                    onChange={(e) => setSelectedSourceId(e.target.value)}
-                    className="w-full h-8 px-2.5 rounded-lg text-xs bg-muted/60 border border-border text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                  >
-                    <option value="all">
-                      All Completed Sources ({eligibleSources.length} ready)
-                    </option>
-                    {sources.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.display_title || s.original_filename} ({s.processing_status})
-                      </option>
-                    ))}
-                  </select>
-
-                  <Input
-                    type="text"
-                    placeholder="Optional topic focus (e.g. Chapter 3, Formulas)..."
-                    value={topicFocus}
-                    onChange={(e) => setTopicFocus(e.target.value)}
-                    className="h-8 text-xs bg-card"
-                  />
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <p className="text-[11px] text-muted-foreground leading-relaxed">
-                    No documents uploaded yet. Quick tools can still generate from a custom topic below:
-                  </p>
-                  <Input
-                    type="text"
-                    placeholder="Enter academic topic to generate..."
-                    value={topicFocus}
-                    onChange={(e) => setTopicFocus(e.target.value)}
-                    className="h-8 text-xs bg-card"
-                  />
-                </div>
-              )}
-            </div>
-
             {/* Category Filter Pills */}
             <div className="flex flex-wrap items-center gap-1.5 pb-1">
               {categories.map((cat) => (
@@ -1309,7 +1251,7 @@ export function StudyStudioPanel({
                       : "bg-muted/60 hover:bg-muted text-muted-foreground hover:text-foreground",
                   )}
                 >
-                  {cat === "Saved Outputs" ? `Saved (${materials.length})` : cat}
+                  {cat === "Saved" ? `Saved (${materials.length})` : cat}
                 </button>
               ))}
             </div>
@@ -1335,7 +1277,7 @@ export function StudyStudioPanel({
             )}
 
             {/* Studio Tools Responsive Grid */}
-            {selectedCategory !== "Saved Outputs" && (
+            {selectedCategory !== "Saved" && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-2">
                 {filteredTools.map((tool) => {
                   const Icon = tool.icon;
@@ -1378,8 +1320,7 @@ export function StudyStudioPanel({
             )}
 
             {/* Saved Outputs Section */}
-            {(selectedCategory === "All" || selectedCategory === "Saved Outputs") && (
-              <div className="space-y-2 pt-2 border-t border-border/60">
+            <div className={cn("space-y-2", selectedCategory !== "Saved" && "pt-2 border-t border-border/60")}>
                 <div className="flex items-center justify-between">
                   <h3 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                     Saved Outputs ({materials.length})
@@ -1487,37 +1428,41 @@ export function StudyStudioPanel({
                             className="flex items-center gap-0.5 shrink-0"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            <DropdownMenu
-                              placement="bottom-right"
-                              items={[
-                                {
-                                  id: "open",
-                                  label: "Open output",
-                                  icon: <ChevronRight className="w-3.5 h-3.5" />,
-                                  onClick: () => handleOpenMaterial(mat),
-                                },
-                                "separator",
-                                {
-                                  id: "delete",
-                                  label: "Delete",
-                                  icon: <Trash2 className="w-3.5 h-3.5 text-destructive" />,
-                                  destructive: true,
-                                  onClick: () => {
-                                    setMaterialToDelete(mat);
-                                    setDeleteError(null);
-                                    setDeleteModalOpen(true);
-                                  },
-                                },
-                              ]}
-                              trigger={
-                                <span
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
-                                  aria-label={`Actions for ${mat.title}`}
-                                >
-                                  <MoreVertical className="w-3.5 h-3.5" />
-                                </span>
-                              }
-                            />
+                            <Tooltip content="Output actions" placement="left">
+                              <div className="inline-flex">
+                                <DropdownMenu
+                                  placement="bottom-right"
+                                  items={[
+                                    {
+                                      id: "open",
+                                      label: "Open output",
+                                      icon: <ChevronRight className="w-3.5 h-3.5" />,
+                                      onClick: () => handleOpenMaterial(mat),
+                                    },
+                                    "separator",
+                                    {
+                                      id: "delete",
+                                      label: "Delete",
+                                      icon: <Trash2 className="w-3.5 h-3.5 text-destructive" />,
+                                      destructive: true,
+                                      onClick: () => {
+                                        setMaterialToDelete(mat);
+                                        setDeleteError(null);
+                                        setDeleteModalOpen(true);
+                                      },
+                                    },
+                                  ]}
+                                  trigger={
+                                    <span
+                                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/70 hover:text-foreground transition-colors"
+                                      aria-label={`Actions for ${mat.title}`}
+                                    >
+                                      <MoreVertical className="w-3.5 h-3.5" />
+                                    </span>
+                                  }
+                                />
+                              </div>
+                            </Tooltip>
                           </div>
                         </div>
                       );
@@ -1525,7 +1470,6 @@ export function StudyStudioPanel({
                   </div>
                 )}
               </div>
-            )}
           </div>
         )}
       </div>

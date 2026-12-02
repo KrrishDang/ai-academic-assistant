@@ -40,6 +40,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog } from "@/components/ui/dialog";
 import { MarkdownContent } from "@/components/ui/MarkdownContent";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { StudyStudioPanel } from "./StudyStudioPanel";
 import {
@@ -553,13 +554,15 @@ export function NotebookWorkspacePage() {
       {/* ─── Top Workspace Bar ────────────────────────────────────────────── */}
       <header className="h-14 border-b border-border/70 px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0 glass-panel z-10">
         <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
-          <Link
-            to="/"
-            className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0"
-            title="Back to Chats"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </Link>
+          <Tooltip content="Back to Chats" placement="bottom">
+            <Link
+              to="/"
+              aria-label="Back to Chats"
+              className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors shrink-0 inline-flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+          </Tooltip>
 
           <div className="flex items-center gap-2 overflow-hidden">
             <span className="p-1.5 rounded-lg bg-primary/10 border border-primary/20 text-primary shrink-0">
@@ -580,40 +583,46 @@ export function NotebookWorkspacePage() {
                     disabled={savingTitle}
                     className="text-xs sm:text-sm font-bold bg-muted/60 border border-primary/40 rounded px-2 py-0.5 text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
-                  <button
-                    type="button"
-                    onClick={handleSaveRename}
-                    disabled={savingTitle}
-                    aria-label="Save chat title"
-                    className="p-1 rounded text-primary hover:bg-primary/10 transition-colors"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsEditingTitle(false)}
-                    aria-label="Cancel renaming"
-                    className="p-1 rounded text-muted-foreground hover:bg-muted transition-colors"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <Tooltip content="Save title" placement="bottom">
+                    <button
+                      type="button"
+                      onClick={handleSaveRename}
+                      disabled={savingTitle}
+                      aria-label="Save chat title"
+                      className="p-1 rounded text-primary hover:bg-primary/10 transition-colors cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                  </Tooltip>
+                  <Tooltip content="Cancel rename" placement="bottom">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingTitle(false)}
+                      aria-label="Cancel renaming"
+                      className="p-1 rounded text-muted-foreground hover:bg-muted transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </Tooltip>
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 group cursor-pointer" onClick={handleStartRename} title="Click to rename chat workspace">
+                <div className="flex items-center gap-1.5 group cursor-pointer" onClick={handleStartRename}>
                   <h1 className="text-xs sm:text-sm font-bold tracking-tight text-foreground truncate">
                     {notebook.title}
                   </h1>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleStartRename();
-                    }}
-                    aria-label="Rename chat workspace"
-                    className="opacity-60 hover:opacity-100 p-0.5 rounded text-muted-foreground hover:text-foreground transition-opacity"
-                  >
-                    <Pencil className="w-3 h-3" />
-                  </button>
+                  <Tooltip content="Rename chat" placement="bottom">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleStartRename();
+                      }}
+                      aria-label="Rename chat workspace"
+                      className="opacity-60 hover:opacity-100 p-0.5 rounded text-muted-foreground hover:text-foreground transition-opacity cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                  </Tooltip>
                 </div>
               )}
               {notebook.description && !isEditingTitle && (
@@ -827,13 +836,13 @@ export function NotebookWorkspacePage() {
                             </span>
                           )}
 
-                          <button
-                            type="button"
-                            onClick={() => handleCopyAssistantMessage(msg)}
-                            aria-label="Copy AI response"
-                            title="Copy response"
-                            className="inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                          >
+                          <Tooltip content={msgCopied ? "Copied" : "Copy response"} placement="top">
+                            <button
+                              type="button"
+                              onClick={() => handleCopyAssistantMessage(msg)}
+                              aria-label="Copy AI response"
+                              className="inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                            >
                             {msgCopied ? (
                               <>
                                 <Check className="w-3 h-3 text-emerald-500" />
@@ -843,6 +852,7 @@ export function NotebookWorkspacePage() {
                               <Copy className="w-3 h-3" />
                             )}
                           </button>
+                          </Tooltip>
                         </div>
                         <MarkdownContent content={msg.content} />
                       </>
@@ -931,13 +941,16 @@ export function NotebookWorkspacePage() {
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{chatError}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setChatError(null)}
-                  className="p-1 hover:text-foreground"
-                >
-                  <X className="w-3 h-3" />
-                </button>
+                <Tooltip content="Dismiss error" placement="left">
+                  <button
+                    type="button"
+                    onClick={() => setChatError(null)}
+                    aria-label="Dismiss error"
+                    className="p-1 hover:text-foreground cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </Tooltip>
               </div>
             )}
 

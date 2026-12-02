@@ -291,14 +291,16 @@ export function SourcesRail({
                     className="w-full bg-background border border-border/60 rounded-lg pl-8 pr-7 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                   />
                   {searchQuery && (
-                    <button
-                      type="button"
-                      aria-label="Clear source filter"
-                      onClick={() => setSearchQuery("")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
+                    <Tooltip content="Clear source filter" placement="bottom">
+                      <button
+                        type="button"
+                        aria-label="Clear source filter"
+                        onClick={() => setSearchQuery("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </Tooltip>
                   )}
                 </div>
 
@@ -384,15 +386,16 @@ export function SourcesRail({
         {uploadError && (
           <div className="p-2.5 bg-destructive/10 border-b border-destructive/20 text-destructive text-[11px] font-medium flex items-center justify-between gap-2 shrink-0">
             <span className="truncate">{uploadError}</span>
-            <button
-              type="button"
-              onClick={onDismissUploadError}
-              className="p-1 hover:text-foreground shrink-0"
-              aria-label="Dismiss upload error"
-              title="Dismiss error"
-            >
-              <X className="w-3 h-3" />
-            </button>
+            <Tooltip content="Dismiss upload error" placement="bottom">
+              <button
+                type="button"
+                onClick={onDismissUploadError}
+                className="p-1 hover:text-foreground shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary rounded"
+                aria-label="Dismiss upload error"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </Tooltip>
           </div>
         )}
 

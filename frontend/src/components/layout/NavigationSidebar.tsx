@@ -9,8 +9,6 @@ import {
   ChevronRight,
   Plus,
   MessageSquare,
-  FileText,
-  FolderOpen,
   LogOut,
   LogIn,
   Search,
@@ -22,7 +20,6 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/features/auth/AuthContext";
-import { listNotebooks, type NotebookSummaryResponse } from "@/lib/api";
 import {
   createChatWorkspace,
   listRecentChats,
@@ -54,7 +51,6 @@ export function NavigationSidebar({
   isMobile = false,
   onCloseMobile,
   onOpenSearch,
-  onOpenNewNotebook,
 }: NavigationSidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -65,7 +61,7 @@ export function NavigationSidebar({
   const [recentOpen, setRecentOpen] = useState(true);
   const [creatingChat, setCreatingChat] = useState(false);
 
-  // Fetch recent chats across user workspaces
+  // Fetch recent chats across authenticated user workspaces
   useEffect(() => {
     if (isAuthenticated) {
       setRecentLoading(true);
@@ -175,25 +171,29 @@ export function NavigationSidebar({
         </Link>
 
         {isMobile ? (
-          <IconButton
-            aria-label="Close navigation drawer"
-            variant="ghost"
-            size="sm"
-            onClick={onCloseMobile}
-          >
-            <X size={16} />
-          </IconButton>
-        ) : (
-          !isCollapsed && (
+          <Tooltip content="Close navigation drawer" placement="bottom">
             <IconButton
-              aria-label="Collapse sidebar (Ctrl+B)"
+              aria-label="Close navigation drawer"
               variant="ghost"
               size="sm"
-              onClick={onToggleCollapse}
-              className="text-muted-foreground hover:text-foreground"
+              onClick={onCloseMobile}
             >
-              <ChevronLeft size={15} />
+              <X size={16} />
             </IconButton>
+          </Tooltip>
+        ) : (
+          !isCollapsed && (
+            <Tooltip content="Collapse sidebar (Ctrl+B)" placement="bottom">
+              <IconButton
+                aria-label="Collapse sidebar (Ctrl+B)"
+                variant="ghost"
+                size="sm"
+                onClick={onToggleCollapse}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <ChevronLeft size={15} />
+              </IconButton>
+            </Tooltip>
           )
         )}
       </div>
@@ -466,15 +466,17 @@ export function NavigationSidebar({
               </Tooltip>
             )}
 
-            <IconButton
-              aria-label="Expand sidebar (Ctrl+B)"
-              variant="ghost"
-              size="sm"
-              onClick={onToggleCollapse}
-              className="text-muted-foreground hover:text-foreground"
-            >
-              <ChevronRight size={14} />
-            </IconButton>
+            <Tooltip content="Expand sidebar (Ctrl+B)" placement="right">
+              <IconButton
+                aria-label="Expand sidebar (Ctrl+B)"
+                variant="ghost"
+                size="sm"
+                onClick={onToggleCollapse}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <ChevronRight size={14} />
+              </IconButton>
+            </Tooltip>
           </div>
         ) : (
           <div className="flex items-center justify-between gap-2">
@@ -493,24 +495,28 @@ export function NavigationSidebar({
             </div>
 
             {isAuthenticated ? (
-              <IconButton
-                aria-label="Log out"
-                variant="ghost"
-                size="sm"
-                onClick={logout}
-                className="text-muted-foreground hover:text-destructive"
-              >
-                <LogOut size={15} />
-              </IconButton>
+              <Tooltip content="Log out" placement="top">
+                <IconButton
+                  aria-label="Log out"
+                  variant="ghost"
+                  size="sm"
+                  onClick={logout}
+                  className="text-muted-foreground hover:text-destructive"
+                >
+                  <LogOut size={15} />
+                </IconButton>
+              </Tooltip>
             ) : (
-              <IconButton
-                aria-label="Sign in"
-                variant="ghost"
-                size="sm"
-                onClick={() => handleNavClick("/login")}
-              >
-                <LogIn size={15} />
-              </IconButton>
+              <Tooltip content="Sign in" placement="top">
+                <IconButton
+                  aria-label="Sign in"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleNavClick("/login")}
+                >
+                  <LogIn size={15} />
+                </IconButton>
+              </Tooltip>
             )}
           </div>
         )}

@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from "react";
-import { BookMarked, Sparkles, FileText } from "lucide-react";
+import { BookMarked, Sparkles } from "lucide-react";
 import type { SourceResponse } from "@/lib/api";
 import { Dialog } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
+import { SourceGroundingSummary } from "./SourceGroundingSummary";
 
 const GUIDE_TOPIC_CHIPS = [
   "Core definitions & terminology",
@@ -85,24 +85,11 @@ export function StudyGuideConfigModal({
       className="max-w-xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-        <div className="p-3 rounded-xl border border-border/60 bg-muted/25 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <FileText className="w-4 h-4 text-primary shrink-0" />
-            <span className="font-semibold text-foreground truncate">
-              {completedSources.length}{" "}
-              {completedSources.length === 1 ? "completed source" : "completed sources"} ready
-            </span>
-          </div>
-          <Badge variant="outline" className="text-[10px] shrink-0">
-            Saved report
-          </Badge>
-        </div>
-
-        {completedSources.length === 0 && (
-          <div className="p-3 rounded-xl border border-dashed border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px]">
-            Upload and process at least one course document in Sources before generating a saved study guide.
-          </div>
-        )}
+        <SourceGroundingSummary
+          sources={sources}
+          badgeLabel="Saved report"
+          emptyWarning="Upload and process at least one course document in Sources before generating a saved study guide."
+        />
 
         <div className="space-y-1.5">
           <label htmlFor="guide-title-input" className="font-bold text-foreground block">

@@ -46,7 +46,8 @@ test("Phase 4: Course Notebooks Hub & Academic Dashboard Verification", async (t
 
     const dashContent = fs.readFileSync(dashboardPagePath, "utf-8");
     assert.ok(dashContent.includes("NotebookCard"), "Dashboard must render NotebookCard");
-    assert.ok(dashContent.includes("Resume"), "Dashboard must have a Resume session section");
+    assert.ok(dashContent.includes("Recent Notebooks"), "Dashboard must have a Recent Notebooks section");
+    assert.ok(!dashContent.includes("Resume Course Workspace"), "Dashboard must not duplicate notebooks in Resume Course Workspace");
     assert.ok(dashContent.includes("listNotebooks"), "Dashboard must call listNotebooks");
   });
 

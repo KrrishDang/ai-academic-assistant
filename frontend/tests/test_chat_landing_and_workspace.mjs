@@ -76,15 +76,17 @@ test("Phase 6.4.1: Chat Landing Page Contract", async (t) => {
   const dashboardPath = path.resolve("src/pages/DashboardPage.tsx");
   const dashboardCode = fs.readFileSync(dashboardPath, "utf-8");
 
-  await t.test("DashboardPage renders Chat Landing Page after authentication", () => {
-    assert.ok(dashboardCode.includes("New Chat") || dashboardCode.includes("createChatWorkspace"), "Must have New Chat action");
-    assert.ok(dashboardCode.includes("Recent Chats") || dashboardCode.includes("recentChats"), "Must have Recent Chats section");
-    assert.ok(dashboardCode.includes("Search") || dashboardCode.includes("search"), "Must have Search Chats input");
+  await t.test("DashboardPage renders Recent Notebooks minimalist view after authentication", () => {
+    assert.ok(dashboardCode.includes("New Chat") && dashboardCode.includes("createChatWorkspace"), "Must have New Chat action");
+    assert.ok(dashboardCode.includes("Recent Notebooks"), "Must have single Recent Notebooks heading");
+    assert.ok(!dashboardCode.includes("Recent Chats"), "Must remove duplicate Recent Chats section");
+    assert.ok(!dashboardCode.includes("Resume Course Workspace"), "Must remove Resume Course Workspace section");
+    assert.ok(!dashboardCode.includes("Welcome back"), "Must remove Welcome back hero banner");
   });
 
-  await t.test("Displays relative timestamps and handles loading, empty, and error states", () => {
-    assert.ok(dashboardCode.includes("formatRelativeTime"), "Must format relative timestamps");
-    assert.ok(dashboardCode.includes("EmptyState"), "Must use EmptyState component for empty chats");
+  await t.test("Uses NotebookCard and handles loading, empty, and error states", () => {
+    assert.ok(dashboardCode.includes("NotebookCard"), "Must render NotebookCard for notebooks");
+    assert.ok(dashboardCode.includes("EmptyState"), "Must use EmptyState component for empty notebooks");
     assert.ok(dashboardCode.includes("Skeleton"), "Must use Skeleton component for loading state");
   });
 
